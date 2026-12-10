@@ -2,7 +2,7 @@
 
 Painel **só dos terapeutas** do **atendimento gratuito**.
 
-Este repositório começou como uma **cópia fiel** do `painel` (atendimento pago), em `{data}`.
+Este repositório começou como uma **cópia fiel** do `painel` (atendimento pago), em `10/12/2026`.
 A administração (fichas e terapeutas do gratuito) continua sendo feita pelo **painel de administrador já existente**;
 aqui ficará apenas a parte do terapeuta.
 

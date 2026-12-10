@@ -1,6 +1,7 @@
 import { neon } from '@neondatabase/serverless';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
+import { T, garantirTabelas } from './_tabelas.js';
 
 const sql = neon(process.env.DATABASE_URL);
 const AUTH_SECRET = process.env.AUTH_SECRET;
@@ -52,25 +53,17 @@ export default async function handler(req, res) {
   const { action } = body || {};
 
   try {
+    await garantirTabelas(sql);
     if (action === 'verify') {
       const payload = verify(getBearer(req));
-      if (!payload) return res.status(401).json({ error: 'Sessão inválida ou expirada.' });
+      if (!payload || payload.role !== 'therapist') return res.status(401).json({ error: 'Sessão inválida ou expirada.' });
       return res.json({ data: payload, error: null });
-    }
-
-    if (action === 'login-admin') {
-      const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
-      if (!ADMIN_PASSWORD) return res.status(500).json({ error: 'ADMIN_PASSWORD não configurado no servidor.' });
-      const { password } = body;
-      if (password !== ADMIN_PASSWORD) return res.status(401).json({ error: 'Senha incorreta.' });
-      const token = sign({ role: 'admin', exp: Date.now() + TOKEN_TTL_MS });
-      return res.json({ data: { token }, error: null });
     }
 
     if (action === 'login-therapist') {
       const { username, password } = body;
       if (!username || !password) return res.status(400).json({ error: 'Informe usuário e senha.' });
-      const rows = await sql(`SELECT id, username, password, bloqueado FROM public."terapeutas" WHERE lower(username) = lower($1) LIMIT 1`, [username]);
+      const rows = await sql(`SELECT id, username, password, bloqueado FROM ${T('terapeutas')} WHERE lower(username) = lower($1) LIMIT 1`, [username]);
       const t = rows[0];
       if (!t) return res.status(401).json({ error: 'Usuário ou senha incorretos.' });
 
@@ -82,7 +75,7 @@ export default async function handler(req, res) {
         ok = password === t.password;
         if (ok) {
           const newHash = await bcrypt.hash(password, 10);
-          await sql(`UPDATE public."terapeutas" SET password = $1 WHERE id = $2`, [newHash, t.id]);
+          await sql(`UPDATE ${T('terapeutas')} SET password = $1 WHERE id = $2`, [newHash, t.id]);
         }
       }
       if (!ok) return res.status(401).json({ error: 'Usuário ou senha incorretos.' });
@@ -96,13 +89,13 @@ export default async function handler(req, res) {
       if (!payload || payload.role !== 'therapist') return res.status(401).json({ error: 'Sessão inválida.' });
       const { currentPassword, newPassword } = body;
       if (!currentPassword || !newPassword || newPassword.length < 6) return res.status(400).json({ error: 'Dados inválidos.' });
-      const rows = await sql(`SELECT password FROM public."terapeutas" WHERE id = $1`, [payload.id]);
+      const rows = await sql(`SELECT password FROM ${T('terapeutas')} WHERE id = $1`, [payload.id]);
       const t = rows[0];
       if (!t) return res.status(404).json({ error: 'Terapeuta não encontrado.' });
       const ok = isHashed(t.password) ? await bcrypt.compare(currentPassword, t.password) : currentPassword === t.password;
       if (!ok) return res.status(401).json({ error: 'Senha atual incorreta.' });
       const newHash = await bcrypt.hash(newPassword, 10);
-      await sql(`UPDATE public."terapeutas" SET password = $1 WHERE id = $2`, [newHash, payload.id]);
+      await sql(`UPDATE ${T('terapeutas')} SET password = $1 WHERE id = $2`, [newHash, payload.id]);
       return res.json({ data: { ok: true }, error: null });
     }
 

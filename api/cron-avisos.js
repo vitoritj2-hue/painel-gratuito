@@ -4,6 +4,7 @@
 import { neon } from '@neondatabase/serverless';
 import webpush from 'web-push';
 import crypto from 'crypto';
+import { PREFIXO, T, garantirTabelas } from './_tabelas.js';
 
 const sql = neon(process.env.DATABASE_URL);
 const HORAS_AVISO = 6;
@@ -40,21 +41,22 @@ export default async function handler(req, res) {
   if (!iguais(auth.startsWith('Bearer ') ? auth.slice(7) : '', segredo)) return res.status(401).json({ error: 'Não autorizado.' });
 
   try {
+    await garantirTabelas(sql);
     webpush.setVapidDetails(process.env.VAPID_SUBJECT || 'mailto:contato@example.com', pub, priv);
-    await sql(`CREATE TABLE IF NOT EXISTS public."push_subscriptions" (endpoint TEXT PRIMARY KEY, therapist_id TEXT NOT NULL, p256dh TEXT NOT NULL, auth TEXT NOT NULL, created_at TIMESTAMPTZ DEFAULT now())`);
-    await sql(`CREATE TABLE IF NOT EXISTS public."push_avisos" (chave TEXT PRIMARY KEY, enviado_em TIMESTAMPTZ DEFAULT now())`);
-    await sql(`DELETE FROM public."push_avisos" WHERE enviado_em < now() - interval '3 days'`);
+    await sql(`CREATE TABLE IF NOT EXISTS public."${PREFIXO}push_subscriptions" (endpoint TEXT PRIMARY KEY, therapist_id TEXT NOT NULL, p256dh TEXT NOT NULL, auth TEXT NOT NULL, created_at TIMESTAMPTZ DEFAULT now())`);
+    await sql(`CREATE TABLE IF NOT EXISTS public."${PREFIXO}push_avisos" (chave TEXT PRIMARY KEY, enviado_em TIMESTAMPTZ DEFAULT now())`);
+    await sql(`DELETE FROM public."${PREFIXO}push_avisos" WHERE enviado_em < now() - interval '3 days'`);
 
     const agoraMs = Date.now();
     const hoje = paredeSP(agoraMs), amanha = paredeSP(agoraMs + 24 * 3600 * 1000);
 
-    const subs = await sql(`SELECT endpoint, therapist_id, p256dh, auth FROM public."push_subscriptions"`);
+    const subs = await sql(`SELECT endpoint, therapist_id, p256dh, auth FROM public."${PREFIXO}push_subscriptions"`);
     if (!subs.length) return res.json({ ok: true, sessoes: 0, enviados: 0, motivo: 'nenhum aparelho inscrito' });
     const subsPorTerapeuta = new Map();
     for (const s of subs) { const k = String(s.therapist_id); if (!subsPorTerapeuta.has(k)) subsPorTerapeuta.set(k, []); subsPorTerapeuta.get(k).push(s); }
 
     // sessões de hoje e de amanhã (a janela de 6h nunca passa disso)
-    const agenda = await sql(`SELECT * FROM public."agendamentos" WHERE "date"::text >= $1 AND "date"::text <= $2`, [hoje.data, amanha.data]);
+    const agenda = await sql(`SELECT * FROM ${T('agendamentos')} WHERE "date"::text >= $1 AND "date"::text <= $2`, [hoje.data, amanha.data]);
     const candidatas = [];
     for (const a of agenda) {
       const ini = minutosDaSessao(String(a.date).slice(0, 10), String(a.time));
@@ -68,7 +70,7 @@ export default async function handler(req, res) {
     const ids = [...new Set(candidatas.map(c => String(c.a.patientId)))];
     const donos = new Map();
     for (const tabela of ['fichas_triagem', 'fichas_casal']) {
-      const rows = await sql(`SELECT id::text AS id, "therapistId" FROM public."${tabela}" WHERE id::text = ANY($1::text[])`, [ids]);
+      const rows = await sql(`SELECT id::text AS id, "therapistId" FROM ${T(tabela)} WHERE id::text = ANY($1::text[])`, [ids]);
       for (const r of rows) donos.set(String(r.id), String(r.therapistId));
     }
 
@@ -78,7 +80,7 @@ export default async function handler(req, res) {
       const t = donos.get(String(c.a.patientId));
       if (!t || !subsPorTerapeuta.has(t)) continue;
       const chave = `${t}:${c.a.id}:${String(c.a.date).slice(0, 10)}T${c.hora}`;
-      const novo = await sql(`INSERT INTO public."push_avisos" (chave) VALUES ($1) ON CONFLICT (chave) DO NOTHING RETURNING chave`, [chave]);
+      const novo = await sql(`INSERT INTO public."${PREFIXO}push_avisos" (chave) VALUES ($1) ON CONFLICT (chave) DO NOTHING RETURNING chave`, [chave]);
       if (!novo.length) continue;
       if (!porTerapeuta.has(t)) porTerapeuta.set(t, []);
       porTerapeuta.get(t).push(c);
@@ -98,7 +100,7 @@ export default async function handler(req, res) {
           enviados++;
         } catch (e) {
           if (e && (e.statusCode === 404 || e.statusCode === 410)) { // aparelho desinstalou/revogou
-            await sql(`DELETE FROM public."push_subscriptions" WHERE endpoint = $1`, [s.endpoint]);
+            await sql(`DELETE FROM public."${PREFIXO}push_subscriptions" WHERE endpoint = $1`, [s.endpoint]);
             removidos++;
           } else console.error('Falha ao enviar push:', e && (e.statusCode || e.message));
         }

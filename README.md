@@ -7,11 +7,27 @@ A administração (fichas e terapeutas do gratuito) continua sendo feita pelo **
 aqui ficará apenas a parte do terapeuta.
 
 ## Diferenças planejadas em relação ao painel pago
-- [ ] Só terapeutas: remover a entrada de administrador (tela e `login-admin` na API).
-- [ ] Dados do gratuito separados dos do pago (ficha, terapeutas, agenda).
+- [x] Só terapeutas: sem entrada de administrador na tela e sem `login-admin` na API; a API recusa token de administrador. (O código da tela de admin ainda está no `index.html`, sem nenhuma entrada; limpar depois.)
+- [x] Dados do gratuito separados dos do pago: mesmo banco Neon, tabelas com prefixo `g_` (`g_terapeutas`, `g_fichas_triagem`, `g_fichas_casal`, `g_agendamentos`, `g_admin_notificacoes`, `g_push_*`).
 - [ ] Visual bem diferente do painel pago, para ninguém confundir os dois.
 - [ ] Ficha própria do atendimento gratuito (repositório à parte).
 - [ ] O painel de administrador passa a gerenciar também os dados do gratuito.
 
+## Dados: como funcionam as tabelas `g_`
+- Na primeira chamada da API, cada tabela `g_x` é criada como **cópia da estrutura** da tabela `x` do painel pago (`CREATE TABLE ... (LIKE ... INCLUDING ALL)`), **sem os dados**. Por isso as tabelas do pago precisam existir no mesmo banco.
+- As tabelas do gratuito começam **vazias**: os terapeutas e as fichas do gratuito serão cadastrados à parte.
+- O prefixo vem de `TABLE_PREFIX` (padrão `g_`). O código **recusa** prefixo vazio ou inválido, para nunca escrever nas tabelas do pago.
+- O painel do terapeuta não muda: a API troca os nomes das tabelas por dentro.
+- **Pendente:** o painel de administrador (repositório `painel`) ainda não enxerga as tabelas `g_`; essa é a próxima etapa.
+
 ## Como rodar (Vercel)
-Variáveis de ambiente do projeto na Vercel: `DATABASE_URL`, `AUTH_SECRET` (e, para o aviso com o app fechado, as `VAPID_*` e `CRON_SECRET`; veja `PUSH-SETUP.md`).
+Crie um projeto novo na Vercel apontando para este repositório e configure:
+
+| Variável | Valor |
+|---|---|
+| `DATABASE_URL` | o **mesmo** banco Neon do painel pago |
+| `AUTH_SECRET` | um segredo **novo e diferente** do painel pago (assim uma sessão de um painel nunca vale no outro) |
+| `ADMIN_PASSWORD` | **não é mais usada** aqui |
+| `TABLE_PREFIX` | opcional; padrão `g_` (nunca vazio) |
+
+Para o aviso de sessão com o app fechado, veja `PUSH-SETUP.md` (as `VAPID_*` e o `CRON_SECRET` também devem ser **novos**, só deste painel).

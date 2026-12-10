@@ -1,6 +1,7 @@
 import { neon } from '@neondatabase/serverless';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
+import { T, garantirTabelas } from './_tabelas.js';
 
 const sql = neon(process.env.DATABASE_URL);
 const AUTH_SECRET = process.env.AUTH_SECRET;
@@ -52,12 +53,14 @@ export default async function handler(req, res) {
   const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
   const session = verifyToken(token);
   if (!session) return res.status(401).json({ error: 'Não autenticado. Faça login novamente.' });
+  if (session.role !== 'therapist') return res.status(403).json({ error: 'Este painel é só para terapeutas.' });
 
   let body = req.body;
   if (typeof body === 'string') { try { body = JSON.parse(body); } catch {} }
   const { action, table, id, data, fields, order, limit, offset, orderField } = body || req.query;
 
   try {
+    await garantirTabelas(sql);
     if (req.method === 'GET' || action === 'select') {
       const t = sanitizeTable(table);
       const lim = parseInt(limit) || 1000;
@@ -162,7 +165,7 @@ const SAFE_IDENTIFIER = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 
 function sanitizeTable(t) {
   if (!ALLOWED_TABLES.includes(t)) throw new Error('Tabela não permitida: ' + t);
-  return `public."${t}"`;
+  return T(t);
 }
 function sanitizeField(f) {
   if (!ALLOWED_FIELDS.includes(f)) return '"created_at"';

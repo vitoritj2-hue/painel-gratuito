@@ -9,7 +9,7 @@ aqui ficará apenas a parte do terapeuta.
 ## Diferenças planejadas em relação ao painel pago
 - [x] Só terapeutas: sem entrada de administrador na tela e sem `login-admin` na API; a API recusa token de administrador. (O código da tela de admin ainda está no `index.html`, sem nenhuma entrada; limpar depois.)
 - [x] Dados do gratuito separados dos do pago: mesmo banco Neon, tabelas com prefixo `g_` (`g_terapeutas`, `g_fichas_triagem`, `g_fichas_casal`, `g_agendamentos`, `g_admin_notificacoes`, `g_push_*`).
-- [ ] Visual bem diferente do painel pago, para ninguém confundir os dois.
+- [x] Visual bem diferente do painel pago: tema claro **verde-menta com azul-céu** (o pago é escuro, azul-marinho com verde-água), fonte Nunito, faixa degradê no topo, selo "Gratuito" ao lado do nome, marca e ícones novos (a marca é provisória: coração branco sobre degradê; troque `icons/` e as imagens do `index.html` quando houver a marca oficial).
 - [ ] Ficha própria do atendimento gratuito (repositório à parte).
 - [ ] O painel de administrador passa a gerenciar também os dados do gratuito.
 

@@ -2,6 +2,7 @@
 // Ações: key (chave pública), subscribe, unsubscribe.
 import { neon } from '@neondatabase/serverless';
 import crypto from 'crypto';
+import { PREFIXO, garantirTabelas } from './_tabelas.js';
 
 const sql = neon(process.env.DATABASE_URL);
 const AUTH_SECRET = process.env.AUTH_SECRET;
@@ -21,7 +22,8 @@ function verifyToken(token) {
 }
 
 async function ensureTables() {
-  await sql(`CREATE TABLE IF NOT EXISTS public."push_subscriptions" (
+  await garantirTabelas(sql);
+  await sql(`CREATE TABLE IF NOT EXISTS public."${PREFIXO}push_subscriptions" (
     endpoint TEXT PRIMARY KEY,
     therapist_id TEXT NOT NULL,
     p256dh TEXT NOT NULL,
@@ -67,7 +69,7 @@ export default async function handler(req, res) {
       await ensureTables();
       // Se o aparelho já estava inscrito por outro terapeuta, passa a ser deste.
       await sql(
-        `INSERT INTO public."push_subscriptions" (endpoint, therapist_id, p256dh, auth) VALUES ($1, $2, $3, $4)
+        `INSERT INTO public."${PREFIXO}push_subscriptions" (endpoint, therapist_id, p256dh, auth) VALUES ($1, $2, $3, $4)
          ON CONFLICT (endpoint) DO UPDATE SET therapist_id = EXCLUDED.therapist_id, p256dh = EXCLUDED.p256dh, auth = EXCLUDED.auth`,
         [endpoint, String(session.id), p256dh, authKey]
       );
@@ -78,7 +80,7 @@ export default async function handler(req, res) {
       const endpoint = body.endpoint;
       if (typeof endpoint !== 'string') return res.status(400).json({ error: 'Endpoint inválido.' });
       await ensureTables();
-      await sql(`DELETE FROM public."push_subscriptions" WHERE endpoint = $1 AND therapist_id = $2`, [endpoint, String(session.id)]);
+      await sql(`DELETE FROM public."${PREFIXO}push_subscriptions" WHERE endpoint = $1 AND therapist_id = $2`, [endpoint, String(session.id)]);
       return res.json({ data: { ok: true }, error: null });
     }
 

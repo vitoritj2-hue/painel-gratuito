@@ -1,11 +1,11 @@
 {
-  "name": "Projeto Transformar",
-  "short_name": "Transformar",
-  "description": "Painel Interno — Projeto Transformar",
+  "name": "Transformar Gratuito — Terapeutas",
+  "short_name": "Gratuito",
+  "description": "Painel dos terapeutas do atendimento gratuito — Projeto Transformar",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0a0f1e",
-  "theme_color": "#4f8ef7",
+  "background_color": "#f2faf8",
+  "theme_color": "#0b6fa8",
   "orientation": "portrait-primary",
   "icons": [
     {

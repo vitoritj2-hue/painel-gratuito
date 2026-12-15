@@ -1,4 +1,4 @@
-const CACHE='transformar-v4';
+const CACHE='transformar-v5';
 const STATIC=['./manifest.json'];
 
 self.addEventListener('install', e => {

@@ -1009,7 +1009,11 @@ function devDraftPut(pid,n,txt){try{localStorage.setItem(_devDraftKey(pid,n),JSO
 function devDraftGet(pid,n){try{const k=_devDraftKey(pid,n),r=JSON.parse(localStorage.getItem(k)||'null');if(!r||typeof r.txt!=='string')return null;if(Date.now()-r.em>DEV_DRAFT_TTL){localStorage.removeItem(k);return null;}return r.txt;}catch(e){return null;}}
 function devDraftClear(pid,n){try{localStorage.removeItem(_devDraftKey(pid,n));}catch(e){}}
 function devDraftPurge(){try{Object.keys(localStorage).filter(k=>k.startsWith(DEV_DRAFT_PREFIX)).forEach(k=>{let r=null;try{r=JSON.parse(localStorage.getItem(k)||'null');}catch(e){}if(!r||Date.now()-r.em>DEV_DRAFT_TTL)localStorage.removeItem(k);});}catch(e){}}
-function escHtml(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+class SafeHtml{constructor(s){this.s=s;}}
+const safeHtml=s=>new SafeHtml(s); // trecho de HTML já montado (com os valores internos escapados)
+function escHtml(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
+// Para valores dentro de um JS inline (onclick="fn('...')"): escapa o JS e depois o HTML
+function escJs(s){return escHtml(String(s==null?'':s).replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/[\r\n\u2028\u2029]/g,' '));}
 devDraftPurge();
 // Se o app for para segundo plano com o cursor num campo de devolutiva, dispara o salvamento.
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)return;const a=document.activeElement;if(a&&a.classList&&a.classList.contains('dev-txt')){try{a.dispatchEvent(new Event('change',{bubbles:true}));}catch(e){}}});
@@ -1041,7 +1045,7 @@ function mapPatient(r){
   let sintomas=[];try{sintomas=typeof r.sintomas==='string'?JSON.parse(r.sintomas):(r.sintomas||[]);}catch(e){sintomas=[];}
   let devolutivas={};try{devolutivas=typeof r.devolutivas==='string'?JSON.parse(r.devolutivas):(r.devolutivas||{});}catch(e){devolutivas={};}
   const sm={'pendente':'espera','obs':'espera','imprevisto':'pausado','espera':'espera','andamento':'andamento','pausado':'pausado','finalizado':'finalizado','inativo':'inativo'};
-  return{id:r.id,tipo:r.tipo||'Adulto',nome:r.nome||'—',nasc:r.nasc||'',cpf:r.cpf||'',tel:r.tel||'',email:r.email||'',sexo:r.sexo||'',ecivil:r.ecivil||'',cidade:r.cidade||'',estado:r.estado||'',queixa:r.queixa||'',terapia:r.terapia||'',med:r.med||'',sintomas,religiao:r.religiao||'',renda:r.renda||'',auxilio:r.auxilio||'',motivacao:r.motivacao||'',expectativa:r.expectativa||'',dias:r.dias||'',periodo:r.periodo||'',preferenciaT:r.preferenciaT||'',horarioPreferido:r.horarioPreferido||'',escola:r.escola||'',resp:r.resp||'',parent:r.parent||'',hist:r.hist||'',reside:r.reside||'',data:r.created_at?new Date(r.created_at).toLocaleDateString('pt-BR'):'',status:sm[r.status]||'andamento',sessoes:r.sessoes||0,devolutiva:r.devolutiva||'',obs:r.obs||'',therapistId:r.therapistId||null,devolutivas,alertaVisto:r.alerta_visto_em||'',assinatura_consentimento:r.assinatura_consentimento||null};
+  return{id:r.id,tipo:r.tipo||'Adulto',nome:r.nome||'—',nasc:r.nasc||'',cpf:r.cpf||'',tel:r.tel||'',email:r.email||'',sexo:r.sexo||'',ecivil:r.ecivil||'',cidade:r.cidade||'',estado:r.estado||'',queixa:r.queixa||'',terapia:r.terapia||'',med:r.med||'',sintomas,religiao:r.religiao||'',renda:r.renda||'',auxilio:r.auxilio||'',motivacao:r.motivacao||'',expectativa:r.expectativa||'',dias:r.dias||'',periodo:r.periodo||'',preferenciaT:r.preferenciaT||'',horarioPreferido:r.horarioPreferido||'',escola:r.escola||'',resp:r.resp||'',parent:r.parent||'',hist:r.hist||'',reside:r.reside||'',data:r.created_at?new Date(r.created_at).toLocaleDateString('pt-BR'):'',status:sm[r.status]||'andamento',sessoes:parseInt(r.sessoes,10)||0,devolutiva:r.devolutiva||'',obs:r.obs||'',therapistId:r.therapistId||null,devolutivas,alertaVisto:r.alerta_visto_em||'',assinatura_consentimento:r.assinatura_consentimento||null};
 }
 
 let _patientsPage=0,_hasMorePatients=false;
@@ -1279,7 +1283,7 @@ function hideBlockedBanner(){
 function updateTherapistHeader(){
   if(!currentTherapist)return;
   const av=document.getElementById('t-avatar-header');
-  if(currentTherapist.foto){av.innerHTML='<img src="'+currentTherapist.foto+'" style="width:100%;height:100%;object-fit:cover">';}else{av.textContent=initials(currentTherapist.nome);}
+  if(currentTherapist.foto){av.innerHTML='<img src="'+escHtml(currentTherapist.foto)+'" style="width:100%;height:100%;object-fit:cover">';}else{av.textContent=initials(currentTherapist.nome);}
   document.getElementById('t-name-header').textContent=currentTherapist.nome.split(' ').slice(0,2).join(' ');
   const tc=document.getElementById('tc-terapeuta');if(tc)tc.value=currentTherapist.nome;
   const ts=document.getElementById('tc-sign-terapeuta');if(ts)ts.textContent=currentTherapist.nome+(currentTherapist.crp?' — CRP '+currentTherapist.crp:'');
@@ -1327,7 +1331,7 @@ function renderCategorias(t){
 function catsBlockHTML(t){
   const cs=normalizeCategorias(t&&t.categorias),ss=normalizeSubcategorias(t&&t.subcategorias,t&&t.categorias);
   if(!cs.length&&!ss.length)return'';
-  const chip=(x,cor,bg,bd)=>'<span style="font-size:.65rem;padding:2px 8px;border-radius:50px;background:'+bg+';border:1px solid '+bd+';color:'+cor+'">'+catEsc(x)+'</span>';
+  const chip=(x,cor,bg,bd)=>'<span style="font-size:.65rem;padding:2px 8px;border-radius:50px;background:'+escHtml(bg)+';border:1px solid '+escHtml(bd)+';color:'+escHtml(cor)+'">'+catEsc(x)+'</span>';
   return'<div style="display:flex;flex-wrap:wrap;gap:5px;margin:0 0 10px">'+cs.map(x=>chip(x,'var(--blue)','rgba(2,132,199,.08)','rgba(2,132,199,.25)')).join('')+ss.map(x=>chip(x,'var(--teal)','rgba(5,150,105,.08)','rgba(5,150,105,.2)')).join('')+'</div>';
 }
 function catCurrent(){return currentTherapist?therapists.find(x=>x.id===currentTherapist.id):null;}
@@ -1380,7 +1384,7 @@ const CORES_COMBOS=[
 ];
 function renderCorCombos(){
   const wrap=document.getElementById('cor-combos');if(!wrap)return;
-  wrap.innerHTML=CORES_COMBOS.map(c=>'<button type="button" title="'+c.nome+'" onclick="document.getElementById(\'perfil-cor\').value=\''+c.a+'\';document.getElementById(\'perfil-cor2\').value=\''+c.b+'\';updatePerfilPreview()" style="width:40px;height:26px;border-radius:7px;border:1px solid var(--border2);background:linear-gradient(135deg,'+c.a+','+c.b+');cursor:pointer;padding:0"></button>').join('');
+  wrap.innerHTML=CORES_COMBOS.map(c=>'<button type="button" title="'+escHtml(c.nome)+'" onclick="document.getElementById(\'perfil-cor\').value=\''+escJs(c.a)+'\';document.getElementById(\'perfil-cor2\').value=\''+escJs(c.b)+'\';updatePerfilPreview()" style="width:40px;height:26px;border-radius:7px;border:1px solid var(--border2);background:linear-gradient(135deg,'+escHtml(c.a)+','+escHtml(c.b)+');cursor:pointer;padding:0"></button>').join('');
 }
 function resetCorCard(){document.getElementById('perfil-cor').value='#0284c7';document.getElementById('perfil-cor2').value='#059669';updatePerfilPreview();}
 const ICONES_ABORDAGEM=[
@@ -1397,7 +1401,7 @@ const ICONES_ABORDAGEM=[
 function renderIconeOpcoes(){
   const wrap=document.getElementById('icone-opcoes');if(!wrap)return;
   const atual=document.getElementById('perfil-icone').value;
-  wrap.innerHTML=ICONES_ABORDAGEM.map(o=>'<button type="button" title="'+o.nome+'" onclick="document.getElementById(\'perfil-icone\').value=\''+o.e+'\';document.getElementById(\'perfil-icone-custom\').value=\'\';renderIconeOpcoes();updatePerfilPreview()" style="width:36px;height:36px;border-radius:8px;border:1px solid '+(atual===o.e?'var(--blue)':'var(--border2)')+';background:'+(atual===o.e?'rgba(91,156,246,.12)':'var(--bg3)')+';cursor:pointer;font-size:1.05rem;display:flex;align-items:center;justify-content:center">'+o.e+'</button>').join('');
+  wrap.innerHTML=ICONES_ABORDAGEM.map(o=>'<button type="button" title="'+escHtml(o.nome)+'" onclick="document.getElementById(\'perfil-icone\').value=\''+escJs(o.e)+'\';document.getElementById(\'perfil-icone-custom\').value=\'\';renderIconeOpcoes();updatePerfilPreview()" style="width:36px;height:36px;border-radius:8px;border:1px solid '+(atual===o.e?'var(--blue)':'var(--border2)')+';background:'+(atual===o.e?'rgba(91,156,246,.12)':'var(--bg3)')+';cursor:pointer;font-size:1.05rem;display:flex;align-items:center;justify-content:center">'+escHtml(o.e)+'</button>').join('');
 }
 function updatePerfilPreview(){
   const t=therapists.find(x=>currentTherapist&&x.id===currentTherapist.id)||currentTherapist;if(!t)return;
@@ -1408,14 +1412,14 @@ function updatePerfilPreview(){
   const cor2=(cor2El&&cor2El.value)||'#059669';
   const icone=iconeEl?iconeEl.value:'';
   const esp=(t.esp||t.formacao||'Terapeuta');
-  const fotoHtml=t.foto?'<img src="'+t.foto+'" style="width:100%;height:100%;object-fit:cover;display:block">'
-    :'<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-family:\'Cormorant Garamond\',serif;font-size:2.2rem;font-weight:600;color:#fff">'+initials(nome)+'</div>';
-  wrap.innerHTML='<div style="background:#111d33;border:1px solid rgba(255,255,255,.08);border-top:3px solid '+cor+';border-radius:16px;overflow:hidden">'
-    +'<div style="width:100%;aspect-ratio:4/5;background:linear-gradient(135deg,'+cor+','+cor2+')">'+fotoHtml+'</div>'
+  const fotoHtml=t.foto?'<img src="'+escHtml(t.foto)+'" style="width:100%;height:100%;object-fit:cover;display:block">'
+    :'<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-family:\'Cormorant Garamond\',serif;font-size:2.2rem;font-weight:600;color:#fff">'+escHtml(initials(nome))+'</div>';
+  wrap.innerHTML='<div style="background:#111d33;border:1px solid rgba(255,255,255,.08);border-top:3px solid '+escHtml(cor)+';border-radius:16px;overflow:hidden">'
+    +'<div style="width:100%;aspect-ratio:4/5;background:linear-gradient(135deg,'+escHtml(cor)+','+escHtml(cor2)+')">'+fotoHtml+'</div>'
     +'<div style="padding:14px 16px;display:flex;flex-direction:column;gap:8px">'
-    +'<div style="font-family:\'Cormorant Garamond\',serif;font-size:1.15rem;font-weight:600;color:#eef2ff;line-height:1.2">'+(icone?icone+' ':'')+nome+'</div>'
-    +'<div style="font-family:\'DM Sans\',sans-serif;font-size:.68rem;font-weight:600;letter-spacing:1px;text-transform:uppercase;color:#e8c97a">'+esp+'</div>'
-    +'<button type="button" style="font-family:\'DM Sans\',sans-serif;background:linear-gradient(135deg,'+cor+','+cor2+');color:#fff;border:none;padding:9px 0;border-radius:50px;font-size:.76rem;font-weight:600;margin-top:4px;pointer-events:none">Escolher este terapeuta ›</button>'
+    +'<div style="font-family:\'Cormorant Garamond\',serif;font-size:1.15rem;font-weight:600;color:#eef2ff;line-height:1.2">'+(icone?escHtml(icone)+' ':'')+escHtml(nome)+'</div>'
+    +'<div style="font-family:\'DM Sans\',sans-serif;font-size:.68rem;font-weight:600;letter-spacing:1px;text-transform:uppercase;color:#e8c97a">'+escHtml(esp)+'</div>'
+    +'<button type="button" style="font-family:\'DM Sans\',sans-serif;background:linear-gradient(135deg,'+escHtml(cor)+','+escHtml(cor2)+');color:#fff;border:none;padding:9px 0;border-radius:50px;font-size:.76rem;font-weight:600;margin-top:4px;pointer-events:none">Escolher este terapeuta ›</button>'
     +'</div></div>';
 }
 async function handleFotoUpload(input){
@@ -1478,7 +1482,7 @@ async function alterarSenha(){
 }
 
 // ══ AVATAR ══
-function tAvatarHTML(t,sz=40,r=9){if(t&&t.foto)return'<div style="width:'+sz+'px;height:'+sz+'px;border-radius:'+r+'px;overflow:hidden;flex-shrink:0;border:2px solid var(--border2)"><img src="'+t.foto+'" style="width:100%;height:100%;object-fit:cover"></div>';return'<div style="width:'+sz+'px;height:'+sz+'px;border-radius:'+r+'px;background:var(--grad);display:flex;align-items:center;justify-content:center;color:white;font-weight:700;font-size:'+Math.round(sz*.3)+'px;flex-shrink:0">'+initials(t?t.nome:'?')+'</div>';}
+function tAvatarHTML(t,sz=40,r=9){if(t&&t.foto)return'<div style="width:'+sz+'px;height:'+sz+'px;border-radius:'+r+'px;overflow:hidden;flex-shrink:0;border:2px solid var(--border2)"><img src="'+escHtml(t.foto)+'" style="width:100%;height:100%;object-fit:cover"></div>';return'<div style="width:'+sz+'px;height:'+sz+'px;border-radius:'+r+'px;background:var(--grad);display:flex;align-items:center;justify-content:center;color:white;font-weight:700;font-size:'+escHtml(Math.round(sz*.3))+'px;flex-shrink:0">'+escHtml(initials(t?t.nome:'?'))+'</div>';}
 
 // ══ EQUIPE TERAPEUTA ══
 function renderEquipe(){
@@ -1486,12 +1490,12 @@ function renderEquipe(){
   if(!therapists.length){c.innerHTML='<div class="empty-state"><div class="es-icon">◎</div><p>Nenhum terapeuta cadastrado.</p></div>';return;}
   c.innerHTML=therapists.map(t=>{
     const qtd=patients.filter(p=>p.therapistId===t.id).length;
-    const bio=t.bio?'<div style="font-size:.78rem;color:var(--text2);line-height:1.6;margin-bottom:10px;border-left:2px solid var(--blue);padding-left:8px">'+t.bio+'</div>':'';
-    const info=(t.modalidade||t.experiencia)?'<div style="display:flex;gap:12px;margin-bottom:10px;flex-wrap:wrap">'+(t.modalidade?'<span style="font-size:.72rem;color:var(--teal);background:rgba(5,150,105,.08);padding:2px 9px;border-radius:50px;border:1px solid rgba(5,150,105,.2)">'+t.modalidade+'</span>':'')+(t.experiencia?'<span style="font-size:.72rem;color:var(--text3);background:var(--bg3);padding:2px 9px;border-radius:50px;border:1px solid var(--border)">'+t.experiencia+' anos exp.</span>':'')+'</div>':'';
+    const bio=t.bio?'<div style="font-size:.78rem;color:var(--text2);line-height:1.6;margin-bottom:10px;border-left:2px solid var(--blue);padding-left:8px">'+escHtml(t.bio)+'</div>':'';
+    const info=(t.modalidade||t.experiencia)?'<div style="display:flex;gap:12px;margin-bottom:10px;flex-wrap:wrap">'+(t.modalidade?'<span style="font-size:.72rem;color:var(--teal);background:rgba(5,150,105,.08);padding:2px 9px;border-radius:50px;border:1px solid rgba(5,150,105,.2)">'+escHtml(t.modalidade)+'</span>':'')+(t.experiencia?'<span style="font-size:.72rem;color:var(--text3);background:var(--bg3);padding:2px 9px;border-radius:50px;border:1px solid var(--border)">'+escHtml(t.experiencia)+' anos exp.</span>':'')+'</div>':'';
     return'<div style="background:var(--bg2);border:1px solid var(--border);border-radius:var(--r);transition:border-color .2s" onmouseover="this.style.borderColor=\'var(--border2)\'" onmouseout="this.style.borderColor=\'var(--border)\'">'
     +'<div style="background:linear-gradient(135deg,#1e3a5f,#1a4a3a);border-radius:var(--r) var(--r) 0 0;padding:18px 18px 14px;display:flex;align-items:center;gap:12px"><div style="border:3px solid rgba(255,255,255,.15);border-radius:12px;overflow:hidden;flex-shrink:0">'+tAvatarHTML(t,52,9)+'</div>'
-    +'<div style="flex:1;min-width:0"><div style="font-size:.92rem;font-weight:700;color:#fff;margin-bottom:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+t.nome+'</div><div style="font-size:.71rem;color:rgba(255,255,255,.6)">'+(t.esp||'Terapeuta')+(t.crp?' · CRP '+t.crp:'')+'</div></div>'
-    +'<span class="lv lv'+t.nivel+'" style="flex-shrink:0">Nível '+t.nivel+'</span></div>'
+    +'<div style="flex:1;min-width:0"><div style="font-size:.92rem;font-weight:700;color:#fff;margin-bottom:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+escHtml(t.nome)+'</div><div style="font-size:.71rem;color:rgba(255,255,255,.6)">'+(escHtml(t.esp)||'Terapeuta')+(t.crp?' · CRP '+escHtml(t.crp):'')+'</div></div>'
+    +'<span class="lv lv'+escHtml(t.nivel)+'" style="flex-shrink:0">Nível '+escHtml(t.nivel)+'</span></div>'
     +'<div style="padding:14px 18px 16px">'+info+bio+catsBlockHTML(t)
     +'<div style="display:flex;align-items:center;justify-content:space-between;padding-top:10px;border-top:1px solid var(--border)"><span style="font-size:.72rem;color:var(--text3)">'+qtd+' paciente(s)</span><span style="font-size:.68rem;font-weight:600;padding:2px 10px;border-radius:50px;background:rgba(5,150,105,.1);color:var(--teal);border:1px solid rgba(5,150,105,.2)">Ativo</span></div></div></div>';
   }).join('');
@@ -1505,13 +1509,14 @@ function fmtWaLink(tel){
   return num?'https://wa.me/55'+num:null;
 }
 function renderDetailRows(rows){
-  return rows.map(([k,v])=>{
+  return rows.map(([k,v0])=>{
+    const htmlV=v0 instanceof SafeHtml,v=htmlV?v0.s:v0;
     const waFields=['Telefone','Tel. P1','Tel. P2'];
     if(waFields.includes(k)&&v&&v!=='—'){
       const link=fmtWaLink(v);
-      if(link) return'<div class="detail-row"><span class="dk">'+k+'</span><span class="dv"><a href="'+link+'" target="_blank" style="color:var(--teal);text-decoration:none;display:inline-flex;align-items:center;gap:5px">'+v+' <span style="font-size:.7rem;background:rgba(5,150,105,.12);border:1px solid rgba(5,150,105,.25);border-radius:50px;padding:1px 7px">WhatsApp ↗</span></a></span></div>';
+      if(link) return'<div class="detail-row"><span class="dk">'+escHtml(k)+'</span><span class="dv"><a href="'+escHtml(link)+'" target="_blank" style="color:var(--teal);text-decoration:none;display:inline-flex;align-items:center;gap:5px">'+escHtml(v)+' <span style="font-size:.7rem;background:rgba(5,150,105,.12);border:1px solid rgba(5,150,105,.25);border-radius:50px;padding:1px 7px">WhatsApp ↗</span></a></span></div>';
     }
-    return'<div class="detail-row"><span class="dk">'+k+'</span><span class="dv">'+v+'</span></div>';
+    return'<div class="detail-row"><span class="dk">'+escHtml(k)+'</span><span class="dv">'+(htmlV?v:escHtml(v))+'</span></div>';
   }).join('');
 }
 let _currentCasalId=null;
@@ -1521,7 +1526,7 @@ function openFichaCasal(id){
   const t=therapists.find(x=>x.id===c.therapistId);
   let conflitos=[];try{conflitos=Array.isArray(c.conflitos)?c.conflitos:JSON.parse(c.conflitos||'[]');}catch(e){}
   document.getElementById('mc-name').textContent=c.p1_nome+' & '+c.p2_nome;
-  const rows=[['Pessoa 1',c.p1_nome],['Nascimento P1',c.p1_idade||'—'],['Profissão P1',c.p1_profissao||'—'],['Estado Civil P1',c.p1_ecivil||'—'],['Tel. P1',c.p1_telefone||'—'],['Religião P1',c.p1_religiao||'—'],['Pessoa 2',c.p2_nome],['Nascimento P2',c.p2_idade||'—'],['Profissão P2',c.p2_profissao||'—'],['Estado Civil P2',c.p2_ecivil||'—'],['Tel. P2',c.p2_telefone||'—'],['Religião P2',c.p2_religiao||'—'],['Tempo juntos',c.tempo_juntos||'—'],['Estado',c.estado||'—'],['Cidade',c.cidade||'—'],['Filhos',c.filhos||'—'],['Conflitos',conflitos.join(', ')||'—'],['Outro conflito',c.conflito_outro||'—'],['Conexão emocional',c.conexao_emocional||'—'],['Ansiedade',c.ansiedade||'—'],['Depressão',c.depressao||'—'],['Crises emocionais',c.crises_emocionais||'—'],['Terapia anterior',c.terapia_anterior||'—'],['Motivação',c.motivacao||'—'],['Expectativas',c.expectativas||'—'],['Dedicação P1',c.dedicacao_p1||'—'],['Dedicação P2',c.dedicacao_p2||'—'],['🗓 Horário escolhido',c.horarioPreferido?'<span style="color:var(--teal);font-weight:600">'+c.horarioPreferido+'</span>':'—'],['Terapeuta',t?t.nome:'Não atribuído'],['Status',c.status||'andamento']];
+  const rows=[['Pessoa 1',c.p1_nome],['Nascimento P1',c.p1_idade||'—'],['Profissão P1',c.p1_profissao||'—'],['Estado Civil P1',c.p1_ecivil||'—'],['Tel. P1',c.p1_telefone||'—'],['Religião P1',c.p1_religiao||'—'],['Pessoa 2',c.p2_nome],['Nascimento P2',c.p2_idade||'—'],['Profissão P2',c.p2_profissao||'—'],['Estado Civil P2',c.p2_ecivil||'—'],['Tel. P2',c.p2_telefone||'—'],['Religião P2',c.p2_religiao||'—'],['Tempo juntos',c.tempo_juntos||'—'],['Estado',c.estado||'—'],['Cidade',c.cidade||'—'],['Filhos',c.filhos||'—'],['Conflitos',conflitos.join(', ')||'—'],['Outro conflito',c.conflito_outro||'—'],['Conexão emocional',c.conexao_emocional||'—'],['Ansiedade',c.ansiedade||'—'],['Depressão',c.depressao||'—'],['Crises emocionais',c.crises_emocionais||'—'],['Terapia anterior',c.terapia_anterior||'—'],['Motivação',c.motivacao||'—'],['Expectativas',c.expectativas||'—'],['Dedicação P1',c.dedicacao_p1||'—'],['Dedicação P2',c.dedicacao_p2||'—'],['🗓 Horário escolhido',c.horarioPreferido?safeHtml('<span style="color:var(--teal);font-weight:600">'+escHtml(c.horarioPreferido)+'</span>'):'—'],['Terapeuta',t?t.nome:'Não atribuído'],['Status',c.status||'andamento']];
   document.getElementById('mc-body').innerHTML=renderDetailRows(rows);
   document.getElementById('modal-casal').classList.add('open');
 }
@@ -1533,8 +1538,8 @@ function openFicha(id){
   const p=patients.find(x=>x.id===id);if(!p)return;const t=therapists.find(x=>x.id===p.therapistId);
   document.getElementById('mf-name').textContent=p.nome;
   const rows=p.tipo==='Adulto'
-    ?[['Tipo',p.tipo],['Entrada',p.data],['Nome',p.nome],['Nascimento',(()=>{if(!p.nasc)return'—';const id=calcIdade(p.nasc);return p.nasc+(id!==null?' ('+id+' anos)':'');})()],['Sexo',p.sexo||'—'],['Estado Civil',p.ecivil||'—'],['CPF',p.cpf||'—'],['Telefone',p.tel],['E-mail',p.email||'—'],['Estado',p.estado||'—'],['Cidade',p.cidade||'—'],['Religião',p.religiao||'—'],['Renda',p.renda||'—'],['Auxílio gov.',p.auxilio||'—'],['Queixa principal',p.queixa],['Sintomas',(p.sintomas||[]).join(', ')||'—'],['Terapia anterior',p.terapia||'—'],['Medicamentos',p.med||'—'],['Motivação',p.motivacao||'—'],['Expectativa',p.expectativa||'—'],['Pref. Terapeuta',p.preferenciaT||'—'],['🗓 Horário escolhido',p.horarioPreferido?'<span style="color:var(--teal);font-weight:600">'+p.horarioPreferido+'</span>':'—'],['✍ Assinatura / Consentimento',p.assinatura_consentimento?'<span style="color:var(--teal);font-weight:600">✓ '+p.assinatura_consentimento+'</span>':'<span style="color:var(--red)">Não preenchido</span>'],['Terapeuta',t?t.nome:'Não atribuído'],['Status',p.status],['Sessões',p.sessoes+'/6']]
-    :[['Tipo',p.tipo],['Entrada',p.data],['Nome',p.nome],['Nascimento',(()=>{if(!p.nasc)return'—';const id=calcIdade(p.nasc);return p.nasc+(id!==null?' ('+id+' anos)':'');})()],['Sexo',p.sexo||'—'],['Escola',p.escola||'—'],['Reside com',p.reside||'—'],['Estado',p.estado||'—'],['Cidade',p.cidade||'—'],['Responsável',(p.resp||'—')+' ('+p.parent+')'],['Telefone',p.tel],['E-mail',p.email||'—'],['Religião',p.religiao||'—'],['Renda familiar',p.renda||'—'],['Auxílio gov.',p.auxilio||'—'],['Queixa principal',p.queixa],['Histórico',p.hist||'—'],['Sintomas',(p.sintomas||[]).join(', ')||'—'],['Motivação',p.motivacao||'—'],['Expectativa',p.expectativa||'—'],['Pref. Terapeuta',p.preferenciaT||'—'],['🗓 Horário escolhido',p.horarioPreferido?'<span style="color:var(--teal);font-weight:600">'+p.horarioPreferido+'</span>':'—'],['✍ Assinatura / Consentimento',p.assinatura_consentimento?'<span style="color:var(--teal);font-weight:600">✓ '+p.assinatura_consentimento+'</span>':'<span style="color:var(--red)">Não preenchido</span>'],['Terapeuta',t?t.nome:'Não atribuído'],['Status',p.status],['Sessões',p.sessoes+'/6']];
+    ?[['Tipo',p.tipo],['Entrada',p.data],['Nome',p.nome],['Nascimento',(()=>{if(!p.nasc)return'—';const id=calcIdade(p.nasc);return p.nasc+(id!==null?' ('+id+' anos)':'');})()],['Sexo',p.sexo||'—'],['Estado Civil',p.ecivil||'—'],['CPF',p.cpf||'—'],['Telefone',p.tel],['E-mail',p.email||'—'],['Estado',p.estado||'—'],['Cidade',p.cidade||'—'],['Religião',p.religiao||'—'],['Renda',p.renda||'—'],['Auxílio gov.',p.auxilio||'—'],['Queixa principal',p.queixa],['Sintomas',(p.sintomas||[]).join(', ')||'—'],['Terapia anterior',p.terapia||'—'],['Medicamentos',p.med||'—'],['Motivação',p.motivacao||'—'],['Expectativa',p.expectativa||'—'],['Pref. Terapeuta',p.preferenciaT||'—'],['🗓 Horário escolhido',p.horarioPreferido?safeHtml('<span style="color:var(--teal);font-weight:600">'+escHtml(p.horarioPreferido)+'</span>'):'—'],['✍ Assinatura / Consentimento',p.assinatura_consentimento?safeHtml('<span style="color:var(--teal);font-weight:600">✓ '+escHtml(p.assinatura_consentimento)+'</span>'):safeHtml('<span style="color:var(--red)">Não preenchido</span>')],['Terapeuta',t?t.nome:'Não atribuído'],['Status',p.status],['Sessões',p.sessoes+'/6']]
+    :[['Tipo',p.tipo],['Entrada',p.data],['Nome',p.nome],['Nascimento',(()=>{if(!p.nasc)return'—';const id=calcIdade(p.nasc);return p.nasc+(id!==null?' ('+id+' anos)':'');})()],['Sexo',p.sexo||'—'],['Escola',p.escola||'—'],['Reside com',p.reside||'—'],['Estado',p.estado||'—'],['Cidade',p.cidade||'—'],['Responsável',(p.resp||'—')+' ('+p.parent+')'],['Telefone',p.tel],['E-mail',p.email||'—'],['Religião',p.religiao||'—'],['Renda familiar',p.renda||'—'],['Auxílio gov.',p.auxilio||'—'],['Queixa principal',p.queixa],['Histórico',p.hist||'—'],['Sintomas',(p.sintomas||[]).join(', ')||'—'],['Motivação',p.motivacao||'—'],['Expectativa',p.expectativa||'—'],['Pref. Terapeuta',p.preferenciaT||'—'],['🗓 Horário escolhido',p.horarioPreferido?safeHtml('<span style="color:var(--teal);font-weight:600">'+escHtml(p.horarioPreferido)+'</span>'):'—'],['✍ Assinatura / Consentimento',p.assinatura_consentimento?safeHtml('<span style="color:var(--teal);font-weight:600">✓ '+escHtml(p.assinatura_consentimento)+'</span>'):safeHtml('<span style="color:var(--red)">Não preenchido</span>')],['Terapeuta',t?t.nome:'Não atribuído'],['Status',p.status],['Sessões',p.sessoes+'/6']];
   document.getElementById('mf-body').innerHTML=renderDetailRows(rows);
   document.getElementById('modal-ficha').classList.add('open');
 }
@@ -1585,8 +1590,8 @@ function myPatients(){
       nome: c.p1_nome+' & '+c.p2_nome,
       tipo: 'Casal',
       _isCasal: true,
-      status: c.status||'espera',
-      sessoes: c.sessoes||0,
+      status: ['espera','andamento','pausado','finalizado','inativo'].includes(c.status)?c.status:'espera',
+      sessoes: parseInt(c.sessoes,10)||0,
       queixa: c.queixa||c.motivo||c.motivacao||'',
       sintomas: [],
       obs: c.obs||'',
@@ -1608,18 +1613,18 @@ function renderTherapistCards(){
   const sorted=[...mine.filter(p=>p.status!=='finalizado'&&p.status!=='inativo'),...mine.filter(p=>p.status==='finalizado'),...mine.filter(p=>p.status==='inativo')];
   c.innerHTML=sorted.map(p=>{
     const pct=Math.round((p.sessoes/6)*100),ic={espera:'var(--yellow)',andamento:'var(--blue)',pausado:'var(--red)',finalizado:'var(--teal)',inativo:'#94a3b8'}[p.status]||'var(--yellow)',bc={espera:'ay',andamento:'ab',pausado:'ar',finalizado:'ag',inativo:'ai'};
-    const btns=['espera','andamento','pausado','finalizado','inativo'].map(s=>'<button class="sbt'+(p.status===s?' '+bc[s]:'')+'" title="'+(s==='espera'?'⏳ Espera':s==='andamento'?'▶️ Em andamento':s==='pausado'?'⏸️ Pausado':s==='finalizado'?'✅ Finalizado':'💤 Inativo')+'" onclick="setStatus(\''+p.id+'\',\''+s+'\')">'+(s==='espera'?'⏳':s==='andamento'?'▶️':s==='pausado'?'⏸️':s==='finalizado'?'✅':'💤')+'</button>').join('');
+    const btns=['espera','andamento','pausado','finalizado','inativo'].map(s=>'<button class="sbt'+(p.status===s?' '+escHtml(bc[s]):'')+'" title="'+(s==='espera'?'⏳ Espera':s==='andamento'?'▶️ Em andamento':s==='pausado'?'⏸️ Pausado':s==='finalizado'?'✅ Finalizado':'💤 Inativo')+'" onclick="setStatus(\''+escJs(p.id)+'\',\''+escJs(s)+'\')">'+(s==='espera'?'⏳':s==='andamento'?'▶️':s==='pausado'?'⏸️':s==='finalizado'?'✅':'💤')+'</button>').join('');
     const next=_hjProxima(p.id);
     const dots=[1,2,3,4,5,6].map(i=>'<div class="sess-dot'+(i<=p.sessoes?' done':'')+(i===p.sessoes&&p.sessoes<6?' current':'')+'"></div>').join('');
-    return'<div class="patient-card" style="'+(p.status==="finalizado"?'opacity:.72;border-color:var(--teal)':p.status==="inativo"?'opacity:.45;border-color:#94a3b8;filter:grayscale(.5)':'')+'"><div class="pch"><div class="p-avatar">'+initials(p.nome)+'</div><div class="p-info"><h4>'+p.nome+'</h4><p>'+p.tipo+' · '+((p.sintomas||[])[0]||p.queixa.slice(0,22))+'</p></div><div class="p-ind" style="background:'+ic+'"></div></div>'
-    +'<div class="pcb"><div class="sess-row"><span class="sess-lbl">Sessões</span><span class="sess-cnt">'+p.sessoes+'/6</span></div>'
+    return'<div class="patient-card" style="'+(p.status==="finalizado"?'opacity:.72;border-color:var(--teal)':p.status==="inativo"?'opacity:.45;border-color:#94a3b8;filter:grayscale(.5)':'')+'"><div class="pch"><div class="p-avatar">'+escHtml(initials(p.nome))+'</div><div class="p-info"><h4>'+escHtml(p.nome)+'</h4><p>'+escHtml(p.tipo)+' · '+(escHtml((p.sintomas||[])[0])||escHtml(p.queixa.slice(0,22)))+'</p></div><div class="p-ind" style="background:'+ic+'"></div></div>'
+    +'<div class="pcb"><div class="sess-row"><span class="sess-lbl">Sessões</span><span class="sess-cnt">'+escHtml(p.sessoes)+'/6</span></div>'
     +'<div class="pbar"><div class="pfill" style="width:'+pct+'%'+(p.sessoes>=6?';background:var(--teal)':'')+'"></div></div>'
-    +'<div class="sess-controls"><button class="sess-btn" onclick="changeSessoes(\''+p.id+'\',-1)" '+(p.sessoes<=0?'disabled':'')+'>−</button><div class="sess-dots">'+dots+'</div><button class="sess-btn" onclick="changeSessoes(\''+p.id+'\',1)" '+(p.sessoes>=6?'disabled':'')+'>+</button></div>'
+    +'<div class="sess-controls"><button class="sess-btn" onclick="changeSessoes(\''+escJs(p.id)+'\',-1)" '+(p.sessoes<=0?'disabled':'')+'>−</button><div class="sess-dots">'+dots+'</div><button class="sess-btn" onclick="changeSessoes(\''+escJs(p.id)+'\',1)" '+(p.sessoes>=6?'disabled':'')+'>+</button></div>'
     +(p.sessoes>=6?'<div style="font-size:.7rem;color:var(--teal);font-weight:600;margin-bottom:9px;text-align:center">Contrato concluído</div>':'')
-    +(next?'<div style="font-size:.7rem;color:var(--blue);margin-bottom:9px">Próxima: '+fmtDate(next.date)+' às '+next.time+'</div>':'<div style="font-size:.7rem;color:var(--text3);margin-bottom:9px">Sem sessão agendada</div>')
+    +(next?'<div style="font-size:.7rem;color:var(--blue);margin-bottom:9px">Próxima: '+escHtml(fmtDate(next.date))+' às '+escHtml(next.time)+'</div>':'<div style="font-size:.7rem;color:var(--text3);margin-bottom:9px">Sem sessão agendada</div>')
     +(_hjParado(p)?'<div class="hj-alerta">⚠️ Acompanhamento parado: sem próxima sessão agendada</div>':'')
     +_devCardHtml(p)
-    +'</div>'+(next||(['espera','andamento'].includes(p.status)&&(Number(p.sessoes)||0)<6)?'<div class="hj-card-zap hj-acoes">'+_hjZap(p,next)+'</div>':'')+'<div class="pcf">'+btns+'<button class="link-btn" style="margin-left:auto;font-size:.72rem;color:var(--blue)" onclick="openFicha(\''+p.id+'\')">📋 Ver ficha completa</button></div></div>';
+    +'</div>'+(next||(['espera','andamento'].includes(p.status)&&(Number(p.sessoes)||0)<6)?'<div class="hj-card-zap hj-acoes">'+_hjZap(p,next)+'</div>':'')+'<div class="pcf">'+btns+'<button class="link-btn" style="margin-left:auto;font-size:.72rem;color:var(--blue)" onclick="openFicha(\''+escJs(p.id)+'\')">📋 Ver ficha completa</button></div></div>';
   }).join('');
 }
 async function changeSessoes(id,delta){const f=findFicha(id);if(!f)return;const p=f.rec;const n=Math.min(6,Math.max(0,(p.sessoes||0)+delta));if(n===p.sessoes)return;if(delta>0&&!_podeRegistrarSessao(p))return;p.sessoes=n;if(n>=6&&p.status!=='finalizado'&&p.status!=='inativo')p.status='finalizado';else if(n>=1&&p.status==='espera')p.status='andamento';else if(n===0&&p.status==='andamento')p.status='espera';const ok=await dbUpdate(f.table,id,{sessoes:n,status:p.status});if(ok){renderTherapistCards();atualizarAlertaPendentes();showToast(delta>0?'✓ Sessão '+n+'/6 registrada! Status: '+(p.status==='andamento'?'▶️ Em andamento':p.status):'Sessão removida ('+n+'/6)');}}
@@ -1640,12 +1645,12 @@ async function updateDev(id,v,n){
 }
 function _devCardHtml(p){
   const n=p.sessoes||1,saved=(p.devolutivas&&p.devolutivas[String(n)])||'',dr=devDraftGet(p.id,n),hasDr=dr!==null&&dr!==saved,txt=hasDr?dr:saved;
-  return '<div class="dev-lbl">Devolutiva · Sessão '+n+(p.sessoes?'':' <span style="font-weight:400;color:var(--text3)">(ainda não registrada)</span>')+' <button class="dev-link" onclick="openDevHistory(\''+p.id+'\')">Histórico →</button></div>'
+  return '<div class="dev-lbl">Devolutiva · Sessão '+n+(p.sessoes?'':' <span style="font-weight:400;color:var(--text3)">(ainda não registrada)</span>')+' <button class="dev-link" onclick="openDevHistory(\''+escJs(p.id)+'\')">Histórico →</button></div>'
     +(hasDr?'<div style="font-size:.7rem;color:var(--yellow);margin-bottom:4px">⚠️ Texto ainda não enviado ao servidor. Toque em Salvar.</div>':'')
-    +'<textarea class="dev-txt" id="dev-ta-'+p.id+'" placeholder="Devolutiva da sessão '+n+'..." oninput="devDraftPut(\''+p.id+'\','+n+',this.value)" onchange="updateDev(\''+p.id+'\',this.value,'+n+')">'+escHtml(txt)+'</textarea>'
-    +'<div style="display:flex;justify-content:flex-end;margin-top:4px"><button class="link-btn" style="font-size:.72rem;color:var(--blue)" onclick="updateDev(\''+p.id+'\',document.getElementById(\'dev-ta-'+p.id+'\').value,'+n+')">💾 Salvar devolutiva</button></div>';
+    +'<textarea class="dev-txt" id="dev-ta-'+escHtml(p.id)+'" placeholder="Devolutiva da sessão '+n+'..." oninput="devDraftPut(\''+escJs(p.id)+'\','+n+',this.value)" onchange="updateDev(\''+escJs(p.id)+'\',this.value,'+n+')">'+escHtml(txt)+'</textarea>'
+    +'<div style="display:flex;justify-content:flex-end;margin-top:4px"><button class="link-btn" style="font-size:.72rem;color:var(--blue)" onclick="updateDev(\''+escJs(p.id)+'\',document.getElementById(\'dev-ta-'+escJs(p.id)+'\').value,'+n+')">💾 Salvar devolutiva</button></div>';
 }
-function renderObsList(){const c=document.getElementById('obs-list');if(!c)return;const mine=myPatients();if(!mine.length){c.innerHTML='<p style="color:var(--text3);font-size:.82rem">Nenhum paciente atribuído.</p>';return;}c.innerHTML=mine.map(p=>'<div><div style="font-weight:600;font-size:.86rem;margin-bottom:6px;color:var(--text)">'+p.nome+' <span style="font-weight:400;color:var(--text2);font-size:.74rem">— '+p.tipo+'</span></div><textarea style="width:100%;background:var(--bg3);border:1px solid var(--border2);color:var(--text);border-radius:8px;padding:9px 11px;font-size:.8rem;resize:vertical;min-height:64px;outline:none;transition:border-color .2s" onfocus="this.style.borderColor=\'var(--blue)\'" onblur="this.style.borderColor=\'var(--border2)\'" onchange="updateObs(\''+p.id+'\',this.value)">'+p.obs+'</textarea></div>').join('');}
+function renderObsList(){const c=document.getElementById('obs-list');if(!c)return;const mine=myPatients();if(!mine.length){c.innerHTML='<p style="color:var(--text3);font-size:.82rem">Nenhum paciente atribuído.</p>';return;}c.innerHTML=mine.map(p=>'<div><div style="font-weight:600;font-size:.86rem;margin-bottom:6px;color:var(--text)">'+escHtml(p.nome)+' <span style="font-weight:400;color:var(--text2);font-size:.74rem">— '+escHtml(p.tipo)+'</span></div><textarea style="width:100%;background:var(--bg3);border:1px solid var(--border2);color:var(--text);border-radius:8px;padding:9px 11px;font-size:.8rem;resize:vertical;min-height:64px;outline:none;transition:border-color .2s" onfocus="this.style.borderColor=\'var(--blue)\'" onblur="this.style.borderColor=\'var(--border2)\'" onchange="updateObs(\''+escJs(p.id)+'\',this.value)">'+escHtml(p.obs)+'</textarea></div>').join('');}
 async function updateObs(id,v){const f=findFicha(id);if(f){f.rec.obs=v;await dbUpdate(f.table,id,{obs:v});}}
 
 // ══ CALENDÁRIO ══
@@ -1690,7 +1695,7 @@ function _hjZap(p,ap){
     return'<a class="hj-btn zap" target="_blank" rel="noopener noreferrer" href="'+_mapaEsc('https://wa.me/'+num+'?text='+encodeURIComponent(_hjMensagem(nome,ap)))+'">'+(ap?'Confirmar':'Combinar horário')+' no WhatsApp'+(p._isCasal&&nome?' ('+_mapaEsc(nome)+')':'')+'</a>';}).join('');
   return links||'<span class="hj-sem">Sem telefone válido na ficha</span>';
 }
-function _hjAcao(rotulo,fn,id){return'<button type="button" class="hj-btn" data-id="'+_mapaEsc(id)+'" onclick="'+fn+'(this.dataset.id)">'+rotulo+'</button>';}
+function _hjAcao(rotulo,fn,id){return'<button type="button" class="hj-btn" data-id="'+_mapaEsc(id)+'" onclick="'+escJs(fn)+'(this.dataset.id)">'+escHtml(rotulo)+'</button>';}
 function agendarDeHoje(pid){
   const aba=[...document.querySelectorAll('#therapist-tabs .tab-btn')].find(b=>b.textContent.trim()==='Agenda');
   switchTab('t','agenda',aba);initCal('t');selectDay('t',_hjAgora().dia);
@@ -1704,17 +1709,17 @@ function renderHoje(){
   const minhas=appointments.filter(a=>porId.has(a.patientId)).sort(_hjOrdem);
   const hoje=minhas.filter(a=>a.date===n.dia),prox=minhas.find(a=>_hjFutura(a,n));
   const nome=a=>_mapaEsc(porId.get(a.patientId).nome),hora=a=>_mapaEsc(String(a.time||'').slice(0,5));
-  const secao=(titulo,itens,vazio,x)=>'<section class="hj-sec'+(x&&x.cls?' '+x.cls:'')+'"'+(x&&x.id?' id="'+x.id+'"':'')+'><h2>'+titulo+'</h2>'+(itens.length?itens.join(''):'<div class="hj-vazio">'+vazio+'</div>')+'</section>';
-  let h='<div class="hj-data">'+n.d.toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'})+'</div>';
+  const secao=(titulo,itens,vazio,x)=>'<section class="hj-sec'+(x&&x.cls?' '+escHtml(x.cls):'')+'"'+(x&&x.id?' id="'+escHtml(x.id)+'"':'')+'><h2>'+escHtml(titulo)+'</h2>'+(itens.length?itens.join(''):'<div class="hj-vazio">'+escHtml(vazio)+'</div>')+'</section>';
+  let h='<div class="hj-data">'+escHtml(n.d.toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'}))+'</div>';
   const _r=_pendResumo();
-  if(_r.total)h+='<button type="button" class="hj-alerta-pend" onclick="irParaPendentes()"><span class="ico">⚠️</span><span>'+_pendTexto(_r)+' — toque para ver</span></button>';
+  if(_r.total)h+='<button type="button" class="hj-alerta-pend" onclick="irParaPendentes()"><span class="ico">⚠️</span><span>'+escHtml(_pendTexto(_r))+' — toque para ver</span></button>';
   if(prox){const p=porId.get(prox.patientId);
-    h+='<div class="hj-proxima"><div><div class="hj-hora">'+hora(prox)+'</div><small class="hj-sem">'+_hjDia(prox.date)+'</small></div><div class="hj-info"><small>Próxima sessão</small><strong>'+nome(prox)+'</strong><small>'+_mapaEsc(prox.mode||'')+(prox.obs?' · '+_mapaEsc(prox.obs):'')+'</small></div><div class="hj-acoes">'+_hjZap(p,prox)+_hjAcao('Ver ficha','openFicha',p.id)+'</div></div>';
+    h+='<div class="hj-proxima"><div><div class="hj-hora">'+hora(prox)+'</div><small class="hj-sem">'+escHtml(_hjDia(prox.date))+'</small></div><div class="hj-info"><small>Próxima sessão</small><strong>'+nome(prox)+'</strong><small>'+_mapaEsc(prox.mode||'')+(prox.obs?' · '+_mapaEsc(prox.obs):'')+'</small></div><div class="hj-acoes">'+_hjZap(p,prox)+_hjAcao('Ver ficha','openFicha',p.id)+'</div></div>';
   }
   h+=secao('Sessões de hoje ('+hoje.length+')',hoje.map(a=>{const p=porId.get(a.patientId),passou=!_hjFutura(a,n);
     return'<div class="hj-item'+(passou?' passou':'')+'"><div><strong>'+hora(a)+' · '+nome(a)+'</strong><small>'+_mapaEsc(a.mode||'')+(passou?' · horário já passou':'')+'</small></div><div class="hj-acoes">'+(passou?'':_hjZap(p,a))+_hjAcao('Ver ficha','openFicha',p.id)+'</div></div>';}),'Nenhuma sessão agendada para hoje.');
   const pend=meus.map(p=>[p,_hjPendentes(p)]).filter(x=>x[1].length);
-  h+=secao((pend.length?'⚠️ ':'')+'Devolutivas pendentes ('+pend.reduce((t,x)=>t+x[1].length,0)+')',pend.map(([p,f])=>'<div class="hj-item"><div><strong>'+_mapaEsc(p.nome)+'</strong><small>'+(f.length>1?'Sessões ':'Sessão ')+f.join(', ')+'</small></div><div class="hj-acoes">'+_hjAcao('Escrever devolutiva','openDevHistory',p.id)+'</div></div>'),'Nenhuma devolutiva pendente.',{id:'hj-pendentes',cls:pend.length?'pend':''});
+  h+=secao((pend.length?'⚠️ ':'')+'Devolutivas pendentes ('+pend.reduce((t,x)=>t+x[1].length,0)+')',pend.map(([p,f])=>'<div class="hj-item"><div><strong>'+_mapaEsc(p.nome)+'</strong><small>'+(f.length>1?'Sessões ':'Sessão ')+escHtml(f.join(', '))+'</small></div><div class="hj-acoes">'+_hjAcao('Escrever devolutiva','openDevHistory',p.id)+'</div></div>'),'Nenhuma devolutiva pendente.',{id:'hj-pendentes',cls:pend.length?'pend':''});
   const parados=meus.filter(_hjParado);
   h+=secao('Acompanhamento parado ('+parados.length+')',parados.map(p=>'<div class="hj-item"><div><strong>'+_mapaEsc(p.nome)+'</strong><small>Em andamento, sem próxima sessão agendada</small></div><div class="hj-acoes">'+_hjZap(p,null)+_hjAcao('Agendar','agendarDeHoje',p.id)+'</div></div>'),'Todos os pacientes em andamento têm próxima sessão ou já completaram as 6.');
   box.innerHTML=h;
@@ -1736,12 +1741,12 @@ function buildCal(prefix){
   const mine=prefix==='t'&&currentTherapist?appointments.filter(a=>{const p=fichaById(a.patientId);return p&&p.therapistId===currentTherapist.id;}):appointments;
   const abd={};mine.forEach(a=>{if(!abd[a.date])abd[a.date]=[];abd[a.date].push(a);});
   gridEl.innerHTML='';
-  for(let i=0;i<fd;i++){const c=document.createElement('div');c.className='cal-day other-month';c.innerHTML='<div class="day-num">'+(dp-fd+1+i)+'</div>';gridEl.appendChild(c);}
+  for(let i=0;i<fd;i++){const c=document.createElement('div');c.className='cal-day other-month';c.innerHTML='<div class="day-num">'+(escHtml(dp-fd+1+i))+'</div>';gridEl.appendChild(c);}
   for(let d=1;d<=dm;d++){
     const ds=dateKey(year,month,d),c=document.createElement('div');
     c.className=['cal-day',ds===ts?'today':'',ds===selected?'selected':''].filter(Boolean).join(' ');
     const apts=abd[ds]||[];
-    c.innerHTML='<div class="day-num">'+d+'</div><div class="day-events">'+apts.slice(0,2).map(a=>{const p=fichaById(a.patientId);return'<div class="day-event-pill '+pColor(a.patientId)+'">'+a.time+' '+(p?p.nome.split(' ')[0]:'?')+'</div>';}).join('')+(apts.length>2?'<div class="more-badge">+'+(apts.length-2)+'</div>':'')+'</div>';
+    c.innerHTML='<div class="day-num">'+d+'</div><div class="day-events">'+apts.slice(0,2).map(a=>{const p=fichaById(a.patientId);return'<div class="day-event-pill '+escHtml(pColor(a.patientId))+'">'+escHtml(a.time)+' '+(p?escHtml(p.nome.split(' ')[0]):'?')+'</div>';}).join('')+(apts.length>2?'<div class="more-badge">+'+(escHtml(apts.length-2))+'</div>':'')+'</div>';
     c.addEventListener('click',()=>selectDay(prefix,ds));gridEl.appendChild(c);
   }
   const rem=(7-(fd+dm)%7)%7;for(let d=1;d<=rem;d++){const c=document.createElement('div');c.className='cal-day other-month';c.innerHTML='<div class="day-num">'+d+'</div>';gridEl.appendChild(c);}
@@ -1754,7 +1759,7 @@ function showDayAgenda(prefix,ds){
   mine=currentTherapist?appointments.filter(a=>{const p=fichaById(a.patientId);return p&&p.therapistId===currentTherapist.id;}):appointments;
   const apts=mine.filter(a=>a.date===ds).sort((a,b)=>a.time.localeCompare(b.time));
   if(!apts.length){agendaEl.innerHTML='<p style="color:var(--text3);font-size:.78rem">Nenhuma sessão neste dia.</p>';return;}
-  agendaEl.innerHTML=apts.map(a=>{const p=fichaById(a.patientId);return'<div class="agenda-item"><div class="agenda-time">'+a.time+'</div><div class="agenda-info"><h5>'+(p?p.nome:'?')+'</h5><p>'+a.mode+(a.obs?' · '+a.obs:'')+'</p></div>'+(prefix==='t'?'<button class="agenda-delete" onclick="deleteAppointment(\''+a.id+'\',\''+ds+'\')">×</button>':''  )+'</div>';}).join('');
+  agendaEl.innerHTML=apts.map(a=>{const p=fichaById(a.patientId);return'<div class="agenda-item"><div class="agenda-time">'+escHtml(a.time)+'</div><div class="agenda-info"><h5>'+(p?escHtml(p.nome):'?')+'</h5><p>'+escHtml(a.mode)+(a.obs?' · '+escHtml(a.obs):'')+'</p></div>'+(prefix==='t'?'<button class="agenda-delete" onclick="deleteAppointment(\''+escJs(a.id)+'\',\''+escJs(ds)+'\')">×</button>':''  )+'</div>';}).join('');
 }
 function buildUpcoming(prefix){
   const upEl=document.getElementById('t-upcoming');if(!upEl)return;
@@ -1764,7 +1769,7 @@ function buildUpcoming(prefix){
   const up=mine.filter(a=>{const d=new Date(a.date+'T00:00:00');return d>=now&&d<=n7;}).sort((a,b)=>a.date.localeCompare(b.date)||a.time.localeCompare(b.time));
   const ts=dateKey(today.getFullYear(),today.getMonth(),today.getDate());
   if(!up.length){upEl.innerHTML='<p style="color:var(--text3);font-size:.76rem">Nenhuma sessão nos próximos 7 dias.</p>';return;}
-  upEl.innerHTML=up.map(a=>{const p=fichaById(a.patientId);return'<div class="upcoming-item"><div class="upcoming-dot" style="background:'+(a.date===ts?'var(--teal)':'var(--blue)')+'"></div><div class="upcoming-info"><h5>'+(p?p.nome:'?')+'</h5><p>'+a.time+' · '+a.mode+'</p></div><div class="upcoming-date">'+fmtDate(a.date)+'</div></div>';}).join('');
+  upEl.innerHTML=up.map(a=>{const p=fichaById(a.patientId);return'<div class="upcoming-item"><div class="upcoming-dot" style="background:'+(a.date===ts?'var(--teal)':'var(--blue)')+'"></div><div class="upcoming-info"><h5>'+(p?escHtml(p.nome):'?')+'</h5><p>'+escHtml(a.time)+' · '+escHtml(a.mode)+'</p></div><div class="upcoming-date">'+escHtml(fmtDate(a.date))+'</div></div>';}).join('');
 }
 function initCal(prefix){
   if(!calState[prefix].selected)calState[prefix].selected=dateKey(today.getFullYear(),today.getMonth(),today.getDate());
@@ -1808,16 +1813,16 @@ function renderDevHistoryList(p){
     const taStyle='display:'+(showView?'none':'block');
     const rowStyle='display:'+(showView?'none':'flex');
     const editBtn=done
-      ? '<button class="dev-edit-btn" id="dev-edit-btn-'+n+'" onclick="event.stopPropagation();enableDevEdit('+n+',\''+pid+'\')" title="Editar devolutiva" style="background:none;border:1px solid var(--border2);border-radius:6px;padding:3px 8px;cursor:pointer;font-size:.75rem;color:var(--text3);margin-right:4px">✏️ Editar</button>'
+      ? '<button class="dev-edit-btn" id="dev-edit-btn-'+n+'" onclick="event.stopPropagation();enableDevEdit('+n+',\''+escJs(pid)+'\')" title="Editar devolutiva" style="background:none;border:1px solid var(--border2);border-radius:6px;padding:3px 8px;cursor:pointer;font-size:.75rem;color:var(--text3);margin-right:4px">✏️ Editar</button>'
       : '';
     const saveBtn=done
-      ? '<button class="dev-save-btn" onclick="saveDev('+n+',\''+pid+'\')">Salvar</button>'
+      ? '<button class="dev-save-btn" onclick="saveDev('+n+',\''+escJs(pid)+'\')">Salvar</button>'
       : '';
     return '<div class="dev-history-item">'
       +'<div class="dev-history-header" onclick="toggleDev('+n+')">'
         +'<div class="dev-sessao-num '+(done?'':'empty')+'">'+n+'</div>'
         +'<div class="dev-sessao-info"><h5>Sessão '+n+' '+(done?'✓':'— pendente')+'</h5>'
-        +'<p>'+(apt?fmtDate(apt.date)+' às '+apt.time:(done?'Data não registrada':'Não realizada'))
+        +'<p>'+(apt?escHtml(fmtDate(apt.date))+' às '+escHtml(apt.time):(done?'Data não registrada':'Não realizada'))
         +(temDev?' · <span style="color:var(--teal)">Registrada ✓</span>':'')+(hasDr?' · <span style="color:var(--yellow)">rascunho não enviado</span>':'')+'</p></div>'
         +editBtn
         +'<span class="dev-sessao-arrow" id="dev-arrow-'+n+'">›</span>'
@@ -1825,7 +1830,7 @@ function renderDevHistoryList(p){
       +'<div class="dev-history-body" id="dev-body-'+n+'">'
         +viewHtml
         +'<textarea class="dev-textarea" id="dev-text-'+n+'" style="'+taStyle+'" '+(done?'':'disabled')
-        +' placeholder="'+(done?'Devolutiva da sessão '+n+'...':'Sessão não realizada.')+'" oninput="updateDevCount('+n+');devDraftPut(\''+pid+'\','+n+',this.value)">'+escHtml(txt)+'</textarea>'
+        +' placeholder="'+(done?'Devolutiva da sessão '+n+'...':'Sessão não realizada.')+'" oninput="updateDevCount('+n+');devDraftPut(\''+escJs(pid)+'\','+n+',this.value)">'+escHtml(txt)+'</textarea>'
         +'<div class="dev-save-row" id="dev-save-row-'+n+'" style="'+rowStyle+'">'
           +'<span class="dev-char-count" id="dev-count-'+n+'">'+txt.length+' caracteres</span>'
           +saveBtn
@@ -1873,7 +1878,7 @@ async function saveDev(n,pid){
 }
 
 // ══ RELATÓRIO ══
-function renderRelatorioList(scope){const _all=[...patients,...currentCasais.map(c=>fichaById(c.id)).filter(Boolean)];const list=scope==='t'&&currentTherapist?_all.filter(p=>p.therapistId===currentTherapist.id):_all;const el=document.getElementById('rel-list-'+scope);if(!el)return;if(!list.length){el.innerHTML='<div style="padding:18px;text-align:center;color:var(--text3);font-size:.8rem">Nenhum paciente.</div>';return;}el.innerHTML=list.map(p=>{const sc={espera:'var(--yellow)',andamento:'var(--blue)',pausado:'var(--red)',finalizado:'var(--teal)',inativo:'#94a3b8'}[p.status]||'var(--yellow)';return'<div class="rel-patient-item" id="rpi-'+scope+'-'+p.id+'" onclick="renderRelatorio(\''+scope+'\',\''+p.id+'\')"><div class="rp-avatar">'+initials(p.nome)+'</div><div class="rp-info"><h5>'+p.nome+'</h5><p>'+p.tipo+' · <span style="color:'+sc+';font-weight:600">'+({espera:'⏳ Espera',andamento:'▶️ Em andamento',pausado:'⏸️ Pausado',finalizado:'✅ Finalizado',inativo:'💤 Inativo'}[p.status]||'Espera')+'</span></p></div><div class="rp-sessoes">'+p.sessoes+'/6</div></div>';}).join('');}
+function renderRelatorioList(scope){const _all=[...patients,...currentCasais.map(c=>fichaById(c.id)).filter(Boolean)];const list=scope==='t'&&currentTherapist?_all.filter(p=>p.therapistId===currentTherapist.id):_all;const el=document.getElementById('rel-list-'+scope);if(!el)return;if(!list.length){el.innerHTML='<div style="padding:18px;text-align:center;color:var(--text3);font-size:.8rem">Nenhum paciente.</div>';return;}el.innerHTML=list.map(p=>{const sc={espera:'var(--yellow)',andamento:'var(--blue)',pausado:'var(--red)',finalizado:'var(--teal)',inativo:'#94a3b8'}[p.status]||'var(--yellow)';return'<div class="rel-patient-item" id="rpi-'+escHtml(scope)+'-'+escHtml(p.id)+'" onclick="renderRelatorio(\''+escJs(scope)+'\',\''+escJs(p.id)+'\')"><div class="rp-avatar">'+escHtml(initials(p.nome))+'</div><div class="rp-info"><h5>'+escHtml(p.nome)+'</h5><p>'+escHtml(p.tipo)+' · <span style="color:'+sc+';font-weight:600">'+(escHtml({espera:'⏳ Espera',andamento:'▶️ Em andamento',pausado:'⏸️ Pausado',finalizado:'✅ Finalizado',inativo:'💤 Inativo'}[p.status])||'Espera')+'</span></p></div><div class="rp-sessoes">'+escHtml(p.sessoes)+'/6</div></div>';}).join('');}
 
 
 async function setStatusT(pid, newStatus){
@@ -1932,39 +1937,39 @@ async function saveRelDev(pid,n){
 }
 
 function renderRelatorio(scope,pid){
-  document.querySelectorAll('[id^="rpi-'+scope+'-"]').forEach(el=>el.classList.remove('active'));const item=document.getElementById('rpi-'+scope+'-'+pid);if(item)item.classList.add('active');
+  document.querySelectorAll('[id^="rpi-'+escHtml(scope)+'-"]').forEach(el=>el.classList.remove('active'));const item=document.getElementById('rpi-'+scope+'-'+pid);if(item)item.classList.add('active');
   const p=fichaById(pid);if(!p)return;
   const t=therapists.find(x=>x.id===p.therapistId),pa=appointments.filter(a=>a.patientId===pid).sort((a,b)=>a.date.localeCompare(b.date)||a.time.localeCompare(b.time)),pct=Math.round((p.sessoes/6)*100),sl={espera:'⏳ Espera',andamento:'▶️ Em Andamento',pausado:'⏸️ Pausado',finalizado:'✅ Finalizado',inativo:'💤 Inativo'}[p.status]||p.status,sc={espera:'var(--yellow)',andamento:'var(--blue)',pausado:'var(--red)',finalizado:'var(--teal)'}[p.status]||'var(--yellow)';
   const tlHTML=p.sessoes?Array.from({length:p.sessoes},(_,i)=>{
     const n=i+1,apt=pa[n-1],dv=(p.devolutivas&&p.devolutivas[n])||(n===p.sessoes?p.devolutiva:'')||'';
     const _dr=scope==='t'?devDraftGet(p.id,n):null,hasDr=_dr!==null&&_dr!==dv,dvTxt=hasDr?_dr:dv;
     const editBtn=scope==='t'
-      ?'<button data-pid="'+p.id+'" data-n="'+n+'" onclick="openRelDevEdit(this.dataset.pid,this.dataset.n)" style="background:none;border:1px solid var(--border2);border-radius:6px;padding:2px 8px;cursor:pointer;font-size:.72rem;color:var(--text3);margin-left:auto;flex-shrink:0">✏️ Editar</button>'
+      ?'<button data-pid="'+escHtml(p.id)+'" data-n="'+n+'" onclick="openRelDevEdit(this.dataset.pid,this.dataset.n)" style="background:none;border:1px solid var(--border2);border-radius:6px;padding:2px 8px;cursor:pointer;font-size:.72rem;color:var(--text3);margin-left:auto;flex-shrink:0">✏️ Editar</button>'
       :'';
     const dvDisplay=dv
-      ?'<div class="rel-tl-text" id="rel-dev-view-'+p.id+'-'+n+'"'+(hasDr?' style="display:none"':'')+'>'+escHtml(dv)+'</div>'
-      :'<div id="rel-dev-view-'+p.id+'-'+n+'" style="font-size:.74rem;color:var(--text3);font-style:italic'+(hasDr?';display:none':'')+'">Sem devolutiva.</div>';
-    const editForm='<div id="rel-dev-edit-'+p.id+'-'+n+'" style="display:'+(hasDr?'block':'none')+';margin-top:8px">'+(hasDr?'<div style="font-size:.7rem;color:var(--yellow);margin-bottom:4px">⚠️ Rascunho ainda não enviado. Toque em Salvar.</div>':'')
-      +'<textarea style="width:100%;min-height:80px;background:var(--bg3);border:1px solid var(--border2);border-radius:8px;padding:10px;font-size:.82rem;color:var(--text);line-height:1.6;resize:vertical;box-sizing:border-box" id="rel-dev-ta-'+p.id+'-'+n+'" oninput="devDraftPut(\''+p.id+'\','+n+',this.value)" placeholder="Devolutiva da sessão '+n+'...">'+escHtml(dvTxt)+'</textarea>'
+      ?'<div class="rel-tl-text" id="rel-dev-view-'+escHtml(p.id)+'-'+n+'"'+(hasDr?' style="display:none"':'')+'>'+escHtml(dv)+'</div>'
+      :'<div id="rel-dev-view-'+escHtml(p.id)+'-'+n+'" style="font-size:.74rem;color:var(--text3);font-style:italic'+(hasDr?';display:none':'')+'">Sem devolutiva.</div>';
+    const editForm='<div id="rel-dev-edit-'+escHtml(p.id)+'-'+n+'" style="display:'+(hasDr?'block':'none')+';margin-top:8px">'+(hasDr?'<div style="font-size:.7rem;color:var(--yellow);margin-bottom:4px">⚠️ Rascunho ainda não enviado. Toque em Salvar.</div>':'')
+      +'<textarea style="width:100%;min-height:80px;background:var(--bg3);border:1px solid var(--border2);border-radius:8px;padding:10px;font-size:.82rem;color:var(--text);line-height:1.6;resize:vertical;box-sizing:border-box" id="rel-dev-ta-'+escHtml(p.id)+'-'+n+'" oninput="devDraftPut(\''+escJs(p.id)+'\','+n+',this.value)" placeholder="Devolutiva da sessão '+n+'...">'+escHtml(dvTxt)+'</textarea>'
       +'<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:6px">'
-      +'<button data-pid="'+p.id+'" data-n="'+n+'" onclick="cancelRelDevEdit(this.dataset.pid,this.dataset.n)" style="background:none;border:1px solid var(--border2);border-radius:6px;padding:4px 12px;cursor:pointer;font-size:.78rem;color:var(--text3)">Cancelar</button>'
-      +'<button data-pid="'+p.id+'" data-n="'+n+'" onclick="saveRelDev(this.dataset.pid,this.dataset.n)" class="btn-primary" style="font-size:.78rem;padding:4px 14px">Salvar</button>'
+      +'<button data-pid="'+escHtml(p.id)+'" data-n="'+n+'" onclick="cancelRelDevEdit(this.dataset.pid,this.dataset.n)" style="background:none;border:1px solid var(--border2);border-radius:6px;padding:4px 12px;cursor:pointer;font-size:.78rem;color:var(--text3)">Cancelar</button>'
+      +'<button data-pid="'+escHtml(p.id)+'" data-n="'+n+'" onclick="saveRelDev(this.dataset.pid,this.dataset.n)" class="btn-primary" style="font-size:.78rem;padding:4px 14px">Salvar</button>'
       +'</div></div>';
     return '<div class="rel-tl-item"><div class="rel-tl-dot">'+n+'</div><div class="rel-tl-body">'
       +'<div class="rel-tl-header" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">'
       +'<span class="rel-tl-title">Sessão '+n+'</span>'
-      +(apt?'<span class="rel-tl-date">'+fmtDate(apt.date)+' às '+apt.time+'</span>':'<span class="rel-tl-date" style="color:var(--text3)">Data não registrada</span>')
+      +(apt?'<span class="rel-tl-date">'+escHtml(fmtDate(apt.date))+' às '+escHtml(apt.time)+'</span>':'<span class="rel-tl-date" style="color:var(--text3)">Data não registrada</span>')
       +editBtn+'</div>'
       +dvDisplay+editForm
       +'</div></div>';
   }).join(''):'<p style="color:var(--text3);font-size:.78rem;font-style:italic">Nenhuma sessão.</p>';
   const content=document.getElementById('rel-content-'+scope);if(!content)return;
-  content.innerHTML='<div class="rel-card"><div class="rel-card-header"><div style="display:flex;align-items:center;gap:10px"><div style="width:36px;height:36px;border-radius:9px;background:var(--grad);display:flex;align-items:center;justify-content:center;color:white;font-weight:700;font-size:.8rem">'+initials(p.nome)+'</div><div><h4 style="font-size:.96rem">'+p.nome+'</h4><p style="font-size:.7rem;color:var(--text2);margin-top:1px">'+p.tipo+' · '+p.data+(t?' · '+t.nome:'')+'</p></div></div><button class="print-btn" onclick="window.print()">Imprimir</button></div>'
-  +'<div class="rel-card-body"><div class="rel-hero"><div class="rel-stat"><div class="rel-stat-val">'+p.sessoes+'</div><div class="rel-stat-lbl">Feitas</div></div><div class="rel-stat"><div class="rel-stat-val">'+(6-p.sessoes)+'</div><div class="rel-stat-lbl">Restam</div></div><div class="rel-stat"><div class="rel-stat-val">'+pa.length+'</div><div class="rel-stat-lbl">Agend.</div></div><div class="rel-stat"><div class="rel-stat-val" style="font-size:.9rem;color:'+sc+'">'+sl+'</div><div class="rel-stat-lbl">Status</div></div></div>'
+  content.innerHTML='<div class="rel-card"><div class="rel-card-header"><div style="display:flex;align-items:center;gap:10px"><div style="width:36px;height:36px;border-radius:9px;background:var(--grad);display:flex;align-items:center;justify-content:center;color:white;font-weight:700;font-size:.8rem">'+escHtml(initials(p.nome))+'</div><div><h4 style="font-size:.96rem">'+escHtml(p.nome)+'</h4><p style="font-size:.7rem;color:var(--text2);margin-top:1px">'+escHtml(p.tipo)+' · '+escHtml(p.data)+(t?' · '+escHtml(t.nome):'')+'</p></div></div><button class="print-btn" onclick="window.print()">Imprimir</button></div>'
+  +'<div class="rel-card-body"><div class="rel-hero"><div class="rel-stat"><div class="rel-stat-val">'+escHtml(p.sessoes)+'</div><div class="rel-stat-lbl">Feitas</div></div><div class="rel-stat"><div class="rel-stat-val">'+(escHtml(6-p.sessoes))+'</div><div class="rel-stat-lbl">Restam</div></div><div class="rel-stat"><div class="rel-stat-val">'+pa.length+'</div><div class="rel-stat-lbl">Agend.</div></div><div class="rel-stat"><div class="rel-stat-val" style="font-size:.9rem;color:'+sc+'">'+escHtml(sl)+'</div><div class="rel-stat-lbl">Status</div></div></div>'
   +'<div class="rel-progress-bar"><div class="rel-progress-fill" style="width:'+pct+'%'+(p.sessoes>=6?';background:var(--teal)':'')+'"></div></div><div class="rel-progress-label"><span>Progresso</span><span><strong style="color:var(--text)">'+pct+'%</strong></span></div></div></div>'
-  +(scope==='t'?'<div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border)"><div style="font-size:.72rem;color:var(--text3);margin-bottom:6px;font-weight:600">Alterar status:</div><div style="display:flex;gap:6px;flex-wrap:wrap">'+['espera','andamento','pausado','finalizado','inativo'].map(function(s){var lbl={espera:'⏳ Espera',andamento:'▶️ Em andamento',pausado:'⏸️ Pausado',finalizado:'✅ Finalizado',inativo:'💤 Inativo'}[s];var active=p.status===s;var c={espera:'var(--yellow)',andamento:'var(--blue)',pausado:'var(--red)',finalizado:'var(--teal)',inativo:'#94a3b8'}[s];return '<button data-pid="'+p.id+'" data-s="'+s+'" onclick="setStatusT(this.dataset.pid,this.dataset.s)" style="padding:5px 12px;border-radius:50px;font-size:.74rem;cursor:pointer;border:1px solid '+(active?c:'var(--border2)')+';background:'+(active?c+'22':'var(--bg3)')+';color:'+(active?c:'var(--text3)')+';font-weight:'+(active?'600':'400')+'">'+lbl+'</button>';}).join('')+'</div></div></div>':'</div></div>')
-  +'<div class="rel-card"><div class="rel-card-header"><h4>Dados da Triagem</h4></div><div class="rel-card-body"><div class="rel-info-grid"><div class="rel-info-row"><span class="rel-info-key">Queixa</span><span class="rel-info-val">'+p.queixa+'</span></div><div class="rel-info-row"><span class="rel-info-key">Sintomas</span><span class="rel-info-val">'+((p.sintomas||[]).join(', ')||'—')+'</span></div><div class="rel-info-row"><span class="rel-info-key">Contato</span><span class="rel-info-val">'+p.tel+'</span></div><div class="rel-info-row"><span class="rel-info-key">Expectativa</span><span class="rel-info-val">'+(p.expectativa||'—')+'</span></div></div></div></div>'
-  +'<div class="rel-card"><div class="rel-card-header"><h4>Histórico de Sessões</h4><span style="font-size:.72rem;color:var(--text2)">'+p.sessoes+'/6</span></div><div class="rel-card-body"><div class="rel-timeline">'+tlHTML+'</div></div></div>';
+  +(scope==='t'?'<div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border)"><div style="font-size:.72rem;color:var(--text3);margin-bottom:6px;font-weight:600">Alterar status:</div><div style="display:flex;gap:6px;flex-wrap:wrap">'+['espera','andamento','pausado','finalizado','inativo'].map(function(s){var lbl={espera:'⏳ Espera',andamento:'▶️ Em andamento',pausado:'⏸️ Pausado',finalizado:'✅ Finalizado',inativo:'💤 Inativo'}[s];var active=p.status===s;var c={espera:'var(--yellow)',andamento:'var(--blue)',pausado:'var(--red)',finalizado:'var(--teal)',inativo:'#94a3b8'}[s];return '<button data-pid="'+escHtml(p.id)+'" data-s="'+escHtml(s)+'" onclick="setStatusT(this.dataset.pid,this.dataset.s)" style="padding:5px 12px;border-radius:50px;font-size:.74rem;cursor:pointer;border:1px solid '+(active?escHtml(c):'var(--border2)')+';background:'+(active?escHtml(c)+'22':'var(--bg3)')+';color:'+(active?escHtml(c):'var(--text3)')+';font-weight:'+(active?'600':'400')+'">'+escHtml(lbl)+'</button>';}).join('')+'</div></div></div>':'</div></div>')
+  +'<div class="rel-card"><div class="rel-card-header"><h4>Dados da Triagem</h4></div><div class="rel-card-body"><div class="rel-info-grid"><div class="rel-info-row"><span class="rel-info-key">Queixa</span><span class="rel-info-val">'+escHtml(p.queixa)+'</span></div><div class="rel-info-row"><span class="rel-info-key">Sintomas</span><span class="rel-info-val">'+(escHtml((p.sintomas||[]).join(', '))||'—')+'</span></div><div class="rel-info-row"><span class="rel-info-key">Contato</span><span class="rel-info-val">'+escHtml(p.tel)+'</span></div><div class="rel-info-row"><span class="rel-info-key">Expectativa</span><span class="rel-info-val">'+(escHtml(p.expectativa)||'—')+'</span></div></div></div></div>'
+  +'<div class="rel-card"><div class="rel-card-header"><h4>Histórico de Sessões</h4><span style="font-size:.72rem;color:var(--text2)">'+escHtml(p.sessoes)+'/6</span></div><div class="rel-card-body"><div class="rel-timeline">'+tlHTML+'</div></div></div>';
 }
 
 // ══ CONFIGURAÇÕES & ACESSIBILIDADE ══
@@ -2163,7 +2168,7 @@ function _avisoItemSessao(nome,a,hoje0){
   const ini=_avisoInicio(a),falta=ini?Math.ceil((ini-new Date())/60000):null;
   const perto=diff===0&&falta!==null&&falta<=AVISO_SESSAO_HORAS*60;
   const quando=perto?_avisoQuando(falta):(diff===0?'hoje':diff===1?'amanhã':'em 2 dias');
-  return{icon:'◻',cls:perto?'ni-yellow':'ni-blue',title:'Sessão '+quando+': '+escHtml(nome),desc:'Às '+escHtml(String(a.time).slice(0,5))+(a.mode?' — '+escHtml(a.mode):'')};
+  return{icon:'◻',cls:perto?'ni-yellow':'ni-blue',title:'Sessão '+quando+': '+nome,desc:'Às '+String(a.time).slice(0,5)+(a.mode?' — '+a.mode:'')}; // texto puro: o painel de notificações escapa na hora de imprimir
 }
 function _avisoSessoes(agora,horas){
   if(!currentTherapist)return[];
@@ -2229,7 +2234,7 @@ function buildNotifications(scope){
   if(scope==='t'&&currentTherapist){currentCasais.filter(c=>c.therapistId===currentTherapist.id).forEach(c=>{const _it=_avisoItemSessao((c.p1_nome||'?')+' & '+(c.p2_nome||'?'),_hjProxima(c.id),now);if(_it)notifs.push(_it);});}
   return notifs;
 }
-function renderNotifPanel(scope){const notifs=buildNotifications(scope),le=document.getElementById('notif-list-'+scope),de=document.getElementById('notif-dot-'+scope);if(!le||!de)return;if(!notifs.length){le.innerHTML='<div class="notif-empty">Tudo em dia.</div>';de.style.display='none';return;}le.innerHTML=notifs.map(n=>'<div class="notif-item"><div class="notif-icon '+n.cls+'">'+n.icon+'</div><div class="notif-content"><h5>'+n.title+'</h5><p>'+(n.desc||'')+(n.time?' <span style="color:var(--text3);font-size:.64rem">· '+n.time+'</span>':'')+'</p></div></div>').join('');de.textContent=notifs.length>9?'9+':notifs.length;de.style.display='flex';}
+function renderNotifPanel(scope){const notifs=buildNotifications(scope),le=document.getElementById('notif-list-'+scope),de=document.getElementById('notif-dot-'+scope);if(!le||!de)return;if(!notifs.length){le.innerHTML='<div class="notif-empty">Tudo em dia.</div>';de.style.display='none';return;}le.innerHTML=notifs.map(n=>'<div class="notif-item"><div class="notif-icon '+escHtml(n.cls)+'">'+escHtml(n.icon)+'</div><div class="notif-content"><h5>'+escHtml(n.title)+'</h5><p>'+(escHtml(n.desc)||'')+(n.time?' <span style="color:var(--text3);font-size:.64rem">· '+escHtml(n.time)+'</span>':'')+'</p></div></div>').join('');de.textContent=notifs.length>9?'9+':notifs.length;de.style.display='flex';}
 function toggleNotifPanel(scope){const p=document.getElementById('notif-panel-'+scope);const open=p.classList.contains('open');document.querySelectorAll('.notif-panel').forEach(x=>x.classList.remove('open'));if(!open){p.classList.add('open');renderNotifPanel(scope);}}
 function closeNotifPanel(scope){document.getElementById('notif-panel-'+scope).classList.remove('open');}
 
@@ -2270,12 +2275,12 @@ function buildDispWeekdays() {
     row.innerHTML = `
       <div style="display:flex;align-items:center;padding:12px 14px;gap:12px;cursor:pointer" onclick="toggleDispDay(${d})">
         <div style="width:36px;height:36px;border-radius:50%;background:${isActive?'rgba(5,150,105,.15)':'var(--bg4)'};border:1.5px solid ${isActive?'rgba(5,150,105,.4)':'var(--border2)'};display:flex;align-items:center;justify-content:center;font-size:.7rem;font-weight:700;color:${isActive?'var(--teal)':'var(--text3)'};flex-shrink:0;transition:all .2s">
-          ${WEEKDAYS[d].substring(0,3).toUpperCase()}
+          ${escHtml(WEEKDAYS[d].substring(0,3).toUpperCase())}
         </div>
         <div style="flex:1">
-          <div style="font-size:.84rem;font-weight:600;color:${isActive?'var(--text)':'var(--text3)'}">${WEEKDAYS[d]}</div>
+          <div style="font-size:.84rem;font-weight:600;color:${isActive?'var(--text)':'var(--text3)'}">${escHtml(WEEKDAYS[d])}</div>
           <div style="font-size:.7rem;color:${isActive?'var(--teal)':'var(--text3)'}">
-            ${isActive ? slots.map(s=>s.ini+' – '+s.fim).join(' · ') : 'Indisponível'}
+            ${isActive ? escHtml(slots.map(s=>s.ini+' – '+s.fim).join(' · ')) : 'Indisponível'}
           </div>
         </div>
         <div style="font-size:.72rem;padding:3px 10px;border-radius:50px;background:${isActive?'rgba(5,150,105,.12)':'rgba(90,106,138,.1)'};color:${isActive?'var(--teal)':'var(--text3)'};border:1px solid ${isActive?'rgba(5,150,105,.25)':'var(--border2)'}">
@@ -2299,10 +2304,10 @@ function renderDispSlots(d) {
   el.innerHTML = slots.map((s, i) => `
     <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;background:var(--bg4);border-radius:8px;padding:8px 10px">
       <span style="font-size:.74rem;color:var(--text3);white-space:nowrap">das</span>
-      <input type="time" value="${s.ini}" oninput="updateDispSlot(${d},${i},'ini',this.value)"
+      <input type="time" value="${escHtml(s.ini)}" oninput="updateDispSlot(${d},${i},'ini',this.value)"
         style="flex:1;background:var(--bg2);border:1px solid var(--border2);color:var(--text);border-radius:6px;padding:5px 8px;font-size:.82rem;outline:none">
       <span style="font-size:.74rem;color:var(--text3);white-space:nowrap">às</span>
-      <input type="time" value="${s.fim}" oninput="updateDispSlot(${d},${i},'fim',this.value)"
+      <input type="time" value="${escHtml(s.fim)}" oninput="updateDispSlot(${d},${i},'fim',this.value)"
         style="flex:1;background:var(--bg2);border:1px solid var(--border2);color:var(--text);border-radius:6px;padding:5px 8px;font-size:.82rem;outline:none">
       <button onclick="removeDispSlot(${d},${i})" style="background:rgba(245,101,101,.12);border:1px solid rgba(245,101,101,.25);color:var(--red);border-radius:6px;padding:4px 8px;font-size:.8rem;cursor:pointer;flex-shrink:0">✕</button>
     </div>`).join('');

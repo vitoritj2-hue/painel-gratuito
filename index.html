@@ -1365,7 +1365,7 @@ function initPerfil(){
   if(!currentTherapist)return;
   const t=therapists.find(x=>x.id===currentTherapist.id)||currentTherapist;
   document.getElementById('perfil-nome-display').textContent=t.nome;
-  document.getElementById('perfil-crp-display').textContent=t.crp?'CRP '+t.crp:(t.esp||'Terapeuta');
+  document.getElementById('perfil-crp-display').textContent=t.crp?'CRP '+t.crp:(t.formacao||t.esp||'Terapeuta');
   document.getElementById('perfil-initials-display').textContent=initials(t.nome);
   const img=document.getElementById('perfil-foto-img'),sp=document.getElementById('perfil-initials-display');
   if(t.foto){img.src=t.foto;img.style.display='block';sp.style.display='none';}else{img.style.display='none';sp.style.display='block';}
@@ -1421,7 +1421,7 @@ function updatePerfilPreview(){
   const cor=corEl.value||'#0284c7';
   const cor2=(cor2El&&cor2El.value)||'#059669';
   const icone=iconeEl?iconeEl.value:'';
-  const esp=(t.esp||t.formacao||'Terapeuta');
+  const esp=(t.formacao||t.esp||'Terapeuta');
   const fotoHtml=t.foto?'<img src="'+escHtml(t.foto)+'" style="width:100%;height:100%;object-fit:cover;display:block">'
     :'<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-family:\'Cormorant Garamond\',serif;font-size:2.2rem;font-weight:600;color:#fff">'+escHtml(initials(nome))+'</div>';
   wrap.innerHTML='<div style="background:#111d33;border:1px solid rgba(255,255,255,.08);border-top:3px solid '+escHtml(cor)+';border-radius:16px;overflow:hidden">'
@@ -1504,7 +1504,7 @@ function renderEquipe(){
     const info=(t.modalidade||t.experiencia)?'<div style="display:flex;gap:12px;margin-bottom:10px;flex-wrap:wrap">'+(t.modalidade?'<span style="font-size:.72rem;color:var(--teal);background:rgba(5,150,105,.08);padding:2px 9px;border-radius:50px;border:1px solid rgba(5,150,105,.2)">'+escHtml(t.modalidade)+'</span>':'')+(t.experiencia?'<span style="font-size:.72rem;color:var(--text3);background:var(--bg3);padding:2px 9px;border-radius:50px;border:1px solid var(--border)">'+escHtml(t.experiencia)+' anos exp.</span>':'')+'</div>':'';
     return'<div style="background:var(--bg2);border:1px solid var(--border);border-radius:var(--r);transition:border-color .2s" onmouseover="this.style.borderColor=\'var(--border2)\'" onmouseout="this.style.borderColor=\'var(--border)\'">'
     +'<div style="background:linear-gradient(135deg,#1e3a5f,#1a4a3a);border-radius:var(--r) var(--r) 0 0;padding:18px 18px 14px;display:flex;align-items:center;gap:12px"><div style="border:3px solid rgba(255,255,255,.15);border-radius:12px;overflow:hidden;flex-shrink:0">'+tAvatarHTML(t,52,9)+'</div>'
-    +'<div style="flex:1;min-width:0"><div style="font-size:.92rem;font-weight:700;color:#fff;margin-bottom:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+escHtml(t.nome)+'</div><div style="font-size:.71rem;color:rgba(255,255,255,.6)">'+(escHtml(t.esp)||'Terapeuta')+(t.crp?' · CRP '+escHtml(t.crp):'')+'</div></div>'
+    +'<div style="flex:1;min-width:0"><div style="font-size:.92rem;font-weight:700;color:#fff;margin-bottom:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+escHtml(t.nome)+'</div><div style="font-size:.71rem;color:rgba(255,255,255,.6)">'+(escHtml(t.formacao||t.esp)||'Terapeuta')+(t.crp?' · CRP '+escHtml(t.crp):'')+'</div></div>'
     +'<span class="lv lv'+escHtml(t.nivel)+'" style="flex-shrink:0">Nível '+escHtml(t.nivel)+'</span></div>'
     +'<div style="padding:14px 18px 16px">'+info+bio+catsBlockHTML(t)
     +'<div style="display:flex;align-items:center;justify-content:space-between;padding-top:10px;border-top:1px solid var(--border)"><span style="font-size:.72rem;color:var(--text3)">'+qtd+' paciente(s)</span><span style="font-size:.68rem;font-weight:600;padding:2px 10px;border-radius:50px;background:rgba(5,150,105,.1);color:var(--teal);border:1px solid rgba(5,150,105,.2)">Ativo</span></div></div></div>';
